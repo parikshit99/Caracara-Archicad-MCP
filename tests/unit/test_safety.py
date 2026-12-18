@@ -233,7 +233,7 @@ async def test_dry_run_delete_reports_without_changing_anything(fake_archicad):
     assert report["hostedElementCount"] == 2
     assert {"elementId": {"guid": DOOR}, "type": "Door", "id": "D1"} in report["hostedElements"]
     assert any("1 door, 1 window" in warning for warning in report["warnings"])
-    assert any("locked layer" in warning for warning in report["warnings"])
+    assert any("hidden or locked layer" in warning for warning in report["warnings"])
     # The editability check leaves no stray set behind.
     assert ResultRegistry.has("set_elements_01")
     assert not ResultRegistry.has("set_filtered_01")

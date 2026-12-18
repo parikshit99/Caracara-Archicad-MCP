@@ -1,6 +1,6 @@
 """Read-only checks of what archicad_mutate is about to do, run before anything changes.
 
-Archicad skips elements that no longer exist or that it may not change (locked layer, or not
+Archicad skips elements that no longer exist or that it may not change (hidden or locked layer, or not
 reserved by this user in Teamwork), and deletes the doors, windows, skylights and openings of
 a deleted host with it. These checks find both in advance, so a dry run can report them and a
 change that would skip elements or remove hosted ones can wait for the user's confirmation.
@@ -97,7 +97,7 @@ async def skipped_elements(element_ids: list[dict[str, Any]], port: int) -> tupl
         report["notEditableCount"] = len(locked)
         report["notEditable"] = with_labels(as_elements(locked[:MAX_LISTED]), labels or {})
         warnings.append(
-            f"{len(locked)} of {len(element_ids)} elements cannot be changed: they are on a locked layer, "
+            f"{len(locked)} of {len(element_ids)} elements cannot be changed: they are on a hidden or locked layer, "
             "or, in a Teamwork project, not reserved by you. Archicad will skip them."
         )
     return report, warnings
@@ -141,7 +141,7 @@ async def confirmation_reasons(
     skipped = report.get("missingCount", 0) + report.get("notEditableCount", 0)
     if skipped:
         reasons.append(
-            f"Archicad would skip {skipped} of them: they no longer exist, are on a locked layer, or are not "
+            f"Archicad would skip {skipped} of them: they no longer exist, are on a hidden or locked layer, or are not "
             "reserved by you in Teamwork."
         )
     if deletes:

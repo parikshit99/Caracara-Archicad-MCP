@@ -429,7 +429,7 @@ DECLINED_BY_USER = {
         "'highlight' {'highlightedColors', 'wireframe3D'}; 'delete' {}. "
         "A set does not follow later changes in Archicad: results give its age in 'setAgeSeconds' and how many "
         "of its elements no longer exist in 'missingCount'. Before changing anything, elements that no longer "
-        "exist or cannot be changed (locked layer, or not reserved in Teamwork) are looked for; if there are "
+        "exist or cannot be changed (hidden or locked layer, or not reserved in Teamwork) are looked for; if there are "
         "any, nothing is changed and they are reported instead, and a delete that would also remove doors, "
         "windows, skylights or openings of other elements is held back the same way. Show that report to the "
         "user and repeat the call with confirm=true only if they agree. In a client that can ask its user "
