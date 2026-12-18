@@ -106,7 +106,7 @@ async def test_the_user_is_asked_before_archicad_would_skip_elements(archicad, p
 
     assert user.questions == [
         "The AI wants to move 2 elements in Archicad. Archicad would skip 1 of them: they no longer exist, are on "
-        "a locked layer, or are not reserved by you in Teamwork. Go ahead?"
+        "a hidden or locked layer, or are not reserved by you in Teamwork. Go ahead?"
     ]
     assert mutations(archicad) == ["MoveElements"]
 
