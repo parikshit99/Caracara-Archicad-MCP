@@ -19,7 +19,8 @@ for the author and the reviewer.
   their module. If another module needs one, make it public in a shared place.
 - **R5 Every call to Archicad goes through `archicad_call_tool`** (checked), which validates
   arguments, applies read-only mode and path confinement, and handles long-running jobs.
-  Only `tools/generated/` and `tools/overrides.py` talk to the connection directly.
+  Only `tools/generated/`, `tools/overrides.py` and the menu commands in `tools/custom/menu.py` talk to
+  the connection directly.
 - **R6 `tools/generated/` is generator output (checked).** Change behaviour in
   `tools/overrides.py`, or change the generator.
 - **R7 Keep functions small and plain (checked).** Cyclomatic complexity above 12 fails CI.

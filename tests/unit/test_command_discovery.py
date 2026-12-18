@@ -1,7 +1,7 @@
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from caracara_archicad_mcp.tools.custom import command_discovery
+from caracara_archicad_mcp.tools.custom import command_discovery, search_entry
 from caracara_archicad_mcp.tools.custom.command_discovery import archicad_list_commands, command_groups
 from caracara_archicad_mcp.tools.tool_registry import TOOL_DISCOVERY_CATALOG
 
@@ -159,3 +159,42 @@ def test_continuation_store_evicts_the_least_recently_used_id(monkeypatch):
     with pytest.raises(ToolError, match="Invalid or expired query_id"):
         archicad_list_commands(**arguments, query_id=other.query_id)
     assert archicad_list_commands(**arguments, query_id=oldest.query_id).result.exact_matches[0].commands == []
+
+
+def test_ranked_search_reuses_command_tokens_and_sees_description_updates(monkeypatch):
+    name = "sample_catalogue_action"
+    catalogue = {name: {"description": "Initial example."}}
+    catalogue.update({f"filler_{n}": {"description": "Unrelated."} for n in range(1024)})
+    monkeypatch.setattr(command_discovery, "TOOL_DISCOVERY_CATALOG", catalogue)
+    calls = []
+    tokenize = search_entry.search_terms
+
+    def count_tokens(text):
+        calls.append(text)
+        return tokenize(text)
+
+    monkeypatch.setattr(search_entry, "search_terms", count_tokens)
+    first = archicad_list_commands(keywords=["initial", "example"]).result
+    assert [match.name for match in first.matches] == [name]
+    assert calls.count("sample catalogue action") == calls.count("Initial example.") == 1
+
+    catalogue[name]["description"] = "Renamed example."
+    updated = archicad_list_commands(keywords=["renamed", "initial"]).result
+    assert [match.name for match in updated.matches] == [name]
+    assert archicad_list_commands(keywords=["initial"]).result.matches == []
+
+
+def test_titles_rank_independently_of_executable_identifiers(monkeypatch):
+    monkeypatch.setattr(
+        command_discovery,
+        "TOOL_DISCOVERY_CATALOG",
+        {
+            "elements_opaque": {"title": "LabelSelectedElements", "description": "Place annotations."},
+            "elements_label_selected_elements": {"title": "AnotherAction", "description": "Label selected elements."},
+        },
+    )
+    for query in ["Label Selected Elements", "LabelSelectedElements"]:
+        page = archicad_list_commands(keywords=[query]).result
+        assert [hit.name for hit in page.matches] == ["elements_opaque", "elements_label_selected_elements"]
+    exact = archicad_list_commands(keywords=["elements_opaque"]).result
+    assert exact.exact_matches[0].commands == ["elements_opaque"]

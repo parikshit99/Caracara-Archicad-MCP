@@ -8,7 +8,9 @@ from pathlib import Path
 PACKAGE = Path(__file__).resolve().parents[2] / "src" / "caracara_archicad_mcp"
 GENERATED = PACKAGE / "tools" / "generated"
 # The only modules allowed to talk to the Archicad connection directly (REVIEW.md R5).
-CONNECTION_MODULES = {PACKAGE / "tools" / "overrides.py"}
+# The menu module is the command layer for menu commands: archicad_call_tool dispatches to it, and it reads the
+# menu (GetAppCommands) only once the user has allowed menu commands.
+CONNECTION_MODULES = {PACKAGE / "tools" / "overrides.py", PACKAGE / "tools" / "custom" / "menu.py"}
 CONNECTION_METHODS = {"post_tapir_command", "post_command"}
 
 

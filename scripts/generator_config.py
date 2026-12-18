@@ -91,6 +91,7 @@ TAPIR_CONFIG = ApiSourceConfig(
         "GenerateDocumentation",  # Internal use only
         "ShowScriptUI",  # Application UI workflow
         "GetScriptUIResult",  # Companion to ShowScriptUI
+        "ShowScriptProgress",  # Tapir Palette script UI workflow
         "RenameAttributeFolders",  # Same rename; prefer Official
         "MoveNavigatorItem",  # Official already moves and reorders navigator items
         "CloneProjectMapItemToViewMap",  # Only adds batching; prefer Official
@@ -109,6 +110,10 @@ TAPIR_CONFIG = ApiSourceConfig(
         "GetClassificationOfAttributesInSystem",  # Covered by GetClassificationsOfAttributes
         "GetComponentsOfElements",  # Same contract; prefer Official
         "GetCommands",  # Use curated MCP discovery; avoid the full upstream catalog
+        "GetAppCommands",  # Indexed by port-aware menu discovery
+        "ExecuteAppCommand",  # Custom executor handles desired toggle state
+        "GetAddOnStartupStatistics",  # Developer diagnostics; not in multiconn's organized command list
+        "TestProgressRing",  # Test-only command; not in multiconn's organized command list
         "OpenSettingsDialog",  # Application UI workflow
         "PickAttribute",  # Application UI workflow
         "PickAttributeFolder",  # Application UI workflow
@@ -122,6 +127,11 @@ TAPIR_CONFIG = ApiSourceConfig(
         "SetCurrent3DStyle",  # Always refuses; upstream API crashes Archicad
     },
     paginated_commands={
+        "GetAnalyticalLoads": "loads",
+        "GetCameras": "cameraSets",
+        "GetClassificationsOfElements": "elementClassifications",
+        "GetGDLParametersOfLibraryParts": "gdlParametersOfLibraryParts",
+        "GetSectionsAndElevationsDetails": "detailsOfElements",
         "GetAllElements": "elements",
         "GetSelectedElements": "elements",
         "GetAllProperties": "properties",
@@ -180,6 +190,24 @@ TAPIR_CONFIG = ApiSourceConfig(
         "GetLibraryPart2DPrimitives": "primitives",
         "GetMissingAttributes": "missingAttributes",
         "GetUnusedLibraryParts": "unusedLibraryParts",
+        "GetElementFieldDefinitions": "fields",
+        "GetElementFields": "elementFields",
+        "GetFieldsOfElementDefaults": "fieldsOfElementDefaults",
+        "GetProfileValuesOfElements": "profileValuesOfElements",
+        "GetRailingSegmentPatterns": "railings",
+        "GetTypedPropertyValuesOfElements": "propertyValuesForElements",
+        "GetAnalyticalLoadCombinations": "loadCombinations",
+        "GetAnalyticalLoadGroups": "loadGroups",
+        "GetDimensionData": "dimensionsData",
+        "GetDrawingPrimitivesOfElements": "drawingPrimitivesOfElements",
+        "GetShapePrimitivesOfElements": "shapePrimitivesOfElements",
+        "GetStoryControlPrimitives": "primitives",
+        "GetProfiles": "profiles",
+        "GetRoofPlanes": "roofPlanesOfElements",
+        "GetPolygonVertexIdsOfElements": "polygonVertexIdsOfElements",
+        "GetViewSettings": "viewSettings",
+        "GetElementTable": "rows",
+        "GetModelSummary": "byClassification",
     },
     image_fields={
         "GetElementPreviewImage": "previewImage",

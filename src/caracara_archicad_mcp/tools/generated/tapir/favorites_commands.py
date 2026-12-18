@@ -76,16 +76,20 @@ register_tool_for_dispatch(
 
 def apply_favorites_to_elements(conn_header: ConnHeader, params: ApplyFavoritesToElementsParameters) -> dict:
     """
-    Apply the given favorites to existing elements. Only settings-type parameters are changed - geometry (position,
-    floor, and dimensions such as a Wall's height) is left untouched, so applying a Favorite never moves the target
-    element. A Window or Door keeps its wall, marker and placement, and takes the Favorite's library part and
-    parameters, size included. For the hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-
-    elements are not applied, because they are inseparable from the Favorite's own geometry. By default settings,
-    classifications, categories and properties are all applied; each can be opted out of individually. keepFields lists
-    fields of the target (its ID, layer, an opening's width, height and sill height, a Wall's reference line location,
-    height and top link) that are copied back after the Favorite has been applied, so that e.g. only the library part or
-    the wall type changes. With favorite instead of favoritesToApply, one Favorite is read once and applied to the given
-    elements, or to every element of its type that matches the filter.
+    Apply the given favorites to existing elements. The position and home story of the target are left untouched, so
+    applying a Favorite never moves the target element. The height and top link of a Wall or Column are Favorite
+    settings and are applied like in Archicad, unless keepFields keeps them. A Window or Door keeps its wall, marker and
+    placement, and takes the Favorite's library part and parameters, size included. For the hierarchical types (Stair,
+    Railing, Curtain Wall) the settings of the sub-elements are not applied, because they are inseparable from the
+    Favorite's own geometry. The cross section of a Column or Beam is a Favorite setting and is applied too. By default
+    settings, classifications, categories and properties are all applied; each can be opted out of individually.
+    keepFields lists fields of the target (its ID, layer, an opening's width, height and sill height, a Wall's reference
+    line location, height and top link, a Column's height, top link and cross section width and depth, a Beam's cross
+    section width and height) that are copied back after the Favorite has been applied, so that e.g. only the library
+    part or the wall type changes. settingGroups is the positive list instead: e.g. only FloorPlanAndSection applies
+    just the pens, line types, story visibility and cut and cover fills of a Column or Beam, and nothing else of the
+    Favorite. With favorite instead of favoritesToApply, one Favorite is read once and applied to the given elements, or
+    to every element of its type that matches the filter.
     """
     return conn_header.core.post_tapir_command(
         command="ApplyFavoritesToElements", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -97,15 +101,19 @@ register_tool_for_dispatch(
     name="favorites_apply_favorites_to_elements",
     title="ApplyFavoritesToElements",
     description=(
-        "Apply the given favorites to existing elements. Only settings-type parameters are changed - geometry "
-        "(position, floor, and dimensions such as a Wall's height) is left untouched, so applying a Favorite never "
-        "moves the target element. A Window or Door keeps its wall, marker and placement, and takes the Favorite's "
-        "library part and parameters, size included. For the hierarchical types (Stair, Railing, Curtain Wall) the "
-        "settings of the sub-elements are not applied, because they are inseparable from the Favorite's own geometry. "
-        "By default settings, classifications, categories and properties are all applied; each can be opted out of "
-        "individually. keepFields lists fields of the target (its ID, layer, an opening's width, height and sill "
-        "height, a Wall's reference line location, height and top link) that are copied back after the Favorite has "
-        "been applied, so that e.g. only the library part or the wall type changes. With favorite instead of "
+        "Apply the given favorites to existing elements. The position and home story of the target are left untouched, "
+        "so applying a Favorite never moves the target element. The height and top link of a Wall or Column are "
+        "Favorite settings and are applied like in Archicad, unless keepFields keeps them. A Window or Door keeps its "
+        "wall, marker and placement, and takes the Favorite's library part and parameters, size included. For the "
+        "hierarchical types (Stair, Railing, Curtain Wall) the settings of the sub-elements are not applied, because "
+        "they are inseparable from the Favorite's own geometry. The cross section of a Column or Beam is a Favorite "
+        "setting and is applied too. By default settings, classifications, categories and properties are all applied; "
+        "each can be opted out of individually. keepFields lists fields of the target (its ID, layer, an opening's "
+        "width, height and sill height, a Wall's reference line location, height and top link, a Column's height, top "
+        "link and cross section width and depth, a Beam's cross section width and height) that are copied back after "
+        "the Favorite has been applied, so that e.g. only the library part or the wall type changes. settingGroups is "
+        "the positive list instead: e.g. only FloorPlanAndSection applies just the pens, line types, story visibility "
+        "and cut and cover fills of a Column or Beam, and nothing else of the Favorite. With favorite instead of "
         "favoritesToApply, one Favorite is read once and applied to the given elements, or to every element of its "
         "type that matches the filter."
     ),
@@ -161,8 +169,8 @@ register_tool_for_dispatch(
 
 def create_favorite_folder(conn_header: ConnHeader, params: CreateFavoriteFolderParameters) -> dict:
     """
-    Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. Available
-    from Archicad 29.
+    Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. A name a
+    folder in the parent folder already has is refused. Available from Archicad 29.
     """
     return conn_header.core.post_tapir_command(
         command="CreateFavoriteFolder", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -174,15 +182,20 @@ register_tool_for_dispatch(
     name="favorites_create_favorite_folder",
     title="CreateFavoriteFolder",
     description=(
-        "Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. "
-        "Available from Archicad 29."
+        "Creates a folder in the Favorites palette, in the parent folder given by its path. Returns the new folder. A "
+        "name a folder in the parent folder already has is refused. Available from Archicad 29."
     ),
     params_model=CreateFavoriteFolderParameters,
 )
 
 
 def create_favorites_from_elements(conn_header: ConnHeader, params: CreateFavoritesFromElementsParameters) -> dict:
-    """Create favorites from the given elements."""
+    """
+    Create favorites from the given elements. From Archicad 29 also from MEP elements (routes, terminals, accessories,
+    equipment, fittings, flexible segments, branches and take-offs; from Archicad 30 also electrical panels and
+    devices), with the settings Pick Up Parameters takes from them, a route's with its segment and node settings; for
+    those the folder must exist.
+    """
     return conn_header.core.post_tapir_command(
         command="CreateFavoritesFromElements",
         parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -193,7 +206,12 @@ register_tool_for_dispatch(
     create_favorites_from_elements,
     name="favorites_create_favorites_from_elements",
     title="CreateFavoritesFromElements",
-    description="Create favorites from the given elements.",
+    description=(
+        "Create favorites from the given elements. From Archicad 29 also from MEP elements (routes, terminals, "
+        "accessories, equipment, fittings, flexible segments, branches and take-offs; from Archicad 30 also electrical "
+        "panels and devices), with the settings Pick Up Parameters takes from them, a route's with its segment and "
+        "node settings; for those the folder must exist."
+    ),
     params_model=CreateFavoritesFromElementsParameters,
 )
 
@@ -264,8 +282,9 @@ register_tool_for_dispatch(
 def export_favorites(conn_header: ConnHeader, params: ExportFavoritesParameters) -> dict:
     """
     Export the project's Favorites to a .prefs file or folder. From Archicad 29 they can also be exported to a folder of
-    Favorite files (xml format) or to a legacy .prf file (legacyPRF format). With overwrite false an export to a single
-    file refuses to replace an existing file.
+    Favorite files (xml format) or to a legacy .prf file (legacyPRF format). Archicad 29 writes a folder with the prefs
+    format even at a .prefs path; ImportFavorites reads it back. With overwrite false an export to a single file refuses
+    to replace an existing file.
     """
     return conn_header.core.post_tapir_command(
         command="ExportFavorites", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -278,7 +297,8 @@ register_tool_for_dispatch(
     title="ExportFavorites",
     description=(
         "Export the project's Favorites to a .prefs file or folder. From Archicad 29 they can also be exported to a "
-        "folder of Favorite files (xml format) or to a legacy .prf file (legacyPRF format). With overwrite false an "
+        "folder of Favorite files (xml format) or to a legacy .prf file (legacyPRF format). Archicad 29 writes a "
+        "folder with the prefs format even at a .prefs path; ImportFavorites reads it back. With overwrite false an "
         "export to a single file refuses to replace an existing file."
     ),
     params_model=ExportFavoritesParameters,
@@ -477,8 +497,9 @@ def import_favorites(conn_header: ConnHeader, params: ImportFavoritesParameters)
     """
     Import Favorites from a .prefs file or folder into the current project. From Archicad 29 they can also be imported
     from a folder of Favorite files (xml format, all of them or the given fileNames) or from a legacy .prf file
-    (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. In a Teamwork project
-    the Favorites lockable object set must be reserved first (see ReserveLockableObjectSet).
+    (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. The answer says whether
+    the import succeeded and names the Favorites it added to the project. In a Teamwork project the Favorites lockable
+    object set must be reserved first (see ReserveLockableObjectSet).
     """
     return conn_header.core.post_tapir_command(
         command="ImportFavorites", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -492,8 +513,9 @@ register_tool_for_dispatch(
     description=(
         "Import Favorites from a .prefs file or folder into the current project. From Archicad 29 they can also be "
         "imported from a folder of Favorite files (xml format, all of them or the given fileNames) or from a legacy "
-        ".prf file (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. In a "
-        "Teamwork project the Favorites lockable object set must be reserved first (see ReserveLockableObjectSet)."
+        ".prf file (legacyPRF format), with the conflict policies Error, Skip, OverwriteExisting and RenameNew. The "
+        "answer says whether the import succeeded and names the Favorites it added to the project. In a Teamwork "
+        "project the Favorites lockable object set must be reserved first (see ReserveLockableObjectSet)."
     ),
     params_model=ImportFavoritesParameters,
 )
@@ -623,7 +645,10 @@ register_tool_for_dispatch(
 
 
 def update_favorites_from_elements(conn_header: ConnHeader, params: UpdateFavoritesFromElementsParameters) -> dict:
-    """Update existing favorites from the given elements."""
+    """
+    Update existing favorites from the given elements. From Archicad 29 also from MEP elements, as
+    CreateFavoritesFromElements.
+    """
     return conn_header.core.post_tapir_command(
         command="UpdateFavoritesFromElements",
         parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -634,6 +659,9 @@ register_tool_for_dispatch(
     update_favorites_from_elements,
     name="favorites_update_favorites_from_elements",
     title="UpdateFavoritesFromElements",
-    description="Update existing favorites from the given elements.",
+    description=(
+        "Update existing favorites from the given elements. From Archicad 29 also from MEP elements, as "
+        "CreateFavoritesFromElements."
+    ),
     params_model=UpdateFavoritesFromElementsParameters,
 )

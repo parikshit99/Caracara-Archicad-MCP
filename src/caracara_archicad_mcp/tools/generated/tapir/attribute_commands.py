@@ -24,6 +24,7 @@ from multiconn_archicad.models.tapir.commands import (
     DeleteGraphicOverrideRuleGroupsParameters,
     DeleteGraphicOverrideRulesParameters,
     DeleteUserDataOfAttributesParameters,
+    DuplicateAttributesParameters,
     GetAttributeIndexesParameters,
     GetAttributesByTypeParameters,
     GetAttributesFromProjectParameters,
@@ -45,6 +46,7 @@ from multiconn_archicad.models.tapir.commands import (
     ImportAttributesFromProjectParameters,
     ModifyGraphicOverrideCombinationsParameters,
     ModifyGraphicOverrideRulesParameters,
+    ModifyLayersParameters,
     ModifyPensParameters,
     MoveAttributesAndFoldersParameters,
     MoveGraphicOverrideRulesParameters,
@@ -398,21 +400,31 @@ register_tool_for_dispatch(
 
 def delete_and_replace_attributes(conn_header: ConnHeader, params: DeleteAndReplaceAttributesParameters) -> dict:
     """
-    Deletes fills, line types, surfaces or building materials and replaces each by another attribute of the same type
-    wherever it was used, like Delete and Replace in the Attribute Manager. Every reference is rewritten to the
-    replacement, the way ReindexAttributes rewrites them: the fields of the elements in the floor plan and in every view
-    and layout, the parameters of library part based elements, their memo data, the tool defaults, the Favorites, the
-    other attributes that refer to it (composites, building materials, surfaces, profiles, MEP systems) and the graphic
-    override rules. Elements on a hidden or locked layer are changed too: their layers are shown and unlocked for the
-    change and put back afterwards (in the current window). If an element cannot be changed (it is locked itself, or not
-    reserved in Teamwork), everything is put back and that attribute is not deleted. Elements from hotlinked modules
-    cannot be changed and are listed. Indices typed into GDL scripts are not found, and the frame and panel classes of
-    curtain wall Favorites and of the Curtain Wall tool default keep the deleted attribute (named in the warnings). If a
-    tool default, Favorite, attribute or rule cannot be rewritten to the replacement, it keeps a copy of the deleted
-    attribute with its name and a new attribute id, named in the warnings. The whole call is one undo step. With dryRun
-    true nothing is changed and no undo step is created: the response has dryRun set to true, and each attribute that
-    passes the checks gets wouldDelete and lists every reference a real run would rewrite (elements, tool defaults,
-    Favorites, other attributes, graphic override rules, elements from hotlinked modules). Available from Archicad 27.
+    Deletes fills, line types, surfaces, building materials, profiles, zone categories or layers and replaces each by
+    another attribute of the same type wherever it was used, like Delete and Replace in the Attribute Manager. Every
+    reference is rewritten to the replacement, the way ReindexAttributes rewrites them: the fields of the elements in
+    the floor plan and in every view and layout, the parameters of library part based elements, their memo data, the
+    tool defaults, the Favorites, the other attributes that refer to it (composites, building materials, surfaces,
+    profiles, MEP systems) and the graphic override rules. A profile is replaced where a wall or a column or beam
+    segment uses the profile structure, and in the Profile parameters of library part based elements; a zone category in
+    zones. A layer is emptied instead, since deleting a layer deletes its elements: every element on it, in the floor
+    plan and in every view and layout, is moved to the replacement layer (as ReindexLayers moves them), then the tool
+    defaults and Favorites on it, and the layer is deleted only once it is empty. The Archicad Layer cannot be deleted,
+    a layer with elements from a hotlinked module is not deleted, and if an element cannot be moved or Archicad does not
+    delete the layer, everything is put back. The sections, elevations, interior elevations and 3D documents that show
+    elements of the deleted layer are listed in viewsToRebuild. Elements on a hidden or locked layer are changed too:
+    their layers are shown and unlocked for the change and put back afterwards (in the current window; for a layer, also
+    in each view and layout that holds one of its elements, as the Layout Book keeps its own layer settings). If an
+    element cannot be changed (it is locked itself, or not reserved in Teamwork), everything is put back and that
+    attribute is not deleted; for a layer, the error names why for the first elements and the view or layout each is in.
+    Elements from hotlinked modules cannot be changed and are listed. Indices typed into GDL scripts are not found, and
+    the frame and panel classes of curtain wall Favorites and of the Curtain Wall tool default keep the deleted
+    attribute (named in the warnings). If a tool default, Favorite, attribute or rule cannot be rewritten to the
+    replacement, it keeps a copy of the deleted attribute with its name and a new attribute id, named in the warnings.
+    The whole call is one undo step. With dryRun true nothing is changed and no undo step is created: the response has
+    dryRun set to true, and each attribute that passes the checks gets wouldDelete and lists every reference a real run
+    would rewrite (elements, tool defaults, Favorites, other attributes, graphic override rules, elements from hotlinked
+    modules). Available from Archicad 27.
     """
     return conn_header.core.post_tapir_command(
         command="DeleteAndReplaceAttributes",
@@ -425,22 +437,32 @@ register_tool_for_dispatch(
     name="attributes_delete_and_replace_attributes",
     title="DeleteAndReplaceAttributes",
     description=(
-        "Deletes fills, line types, surfaces or building materials and replaces each by another attribute of the same "
-        "type wherever it was used, like Delete and Replace in the Attribute Manager. Every reference is rewritten to "
-        "the replacement, the way ReindexAttributes rewrites them: the fields of the elements in the floor plan and in "
-        "every view and layout, the parameters of library part based elements, their memo data, the tool defaults, the "
-        "Favorites, the other attributes that refer to it (composites, building materials, surfaces, profiles, MEP "
-        "systems) and the graphic override rules. Elements on a hidden or locked layer are changed too: their layers "
-        "are shown and unlocked for the change and put back afterwards (in the current window). If an element cannot "
-        "be changed (it is locked itself, or not reserved in Teamwork), everything is put back and that attribute is "
-        "not deleted. Elements from hotlinked modules cannot be changed and are listed. Indices typed into GDL scripts "
-        "are not found, and the frame and panel classes of curtain wall Favorites and of the Curtain Wall tool default "
-        "keep the deleted attribute (named in the warnings). If a tool default, Favorite, attribute or rule cannot be "
-        "rewritten to the replacement, it keeps a copy of the deleted attribute with its name and a new attribute id, "
-        "named in the warnings. The whole call is one undo step. With dryRun true nothing is changed and no undo step "
-        "is created: the response has dryRun set to true, and each attribute that passes the checks gets wouldDelete "
-        "and lists every reference a real run would rewrite (elements, tool defaults, Favorites, other attributes, "
-        "graphic override rules, elements from hotlinked modules). Available from Archicad 27."
+        "Deletes fills, line types, surfaces, building materials, profiles, zone categories or layers and replaces "
+        "each by another attribute of the same type wherever it was used, like Delete and Replace in the Attribute "
+        "Manager. Every reference is rewritten to the replacement, the way ReindexAttributes rewrites them: the fields "
+        "of the elements in the floor plan and in every view and layout, the parameters of library part based "
+        "elements, their memo data, the tool defaults, the Favorites, the other attributes that refer to it "
+        "(composites, building materials, surfaces, profiles, MEP systems) and the graphic override rules. A profile "
+        "is replaced where a wall or a column or beam segment uses the profile structure, and in the Profile "
+        "parameters of library part based elements; a zone category in zones. A layer is emptied instead, since "
+        "deleting a layer deletes its elements: every element on it, in the floor plan and in every view and layout, "
+        "is moved to the replacement layer (as ReindexLayers moves them), then the tool defaults and Favorites on it, "
+        "and the layer is deleted only once it is empty. The Archicad Layer cannot be deleted, a layer with elements "
+        "from a hotlinked module is not deleted, and if an element cannot be moved or Archicad does not delete the "
+        "layer, everything is put back. The sections, elevations, interior elevations and 3D documents that show "
+        "elements of the deleted layer are listed in viewsToRebuild. Elements on a hidden or locked layer are changed "
+        "too: their layers are shown and unlocked for the change and put back afterwards (in the current window; for a "
+        "layer, also in each view and layout that holds one of its elements, as the Layout Book keeps its own layer "
+        "settings). If an element cannot be changed (it is locked itself, or not reserved in Teamwork), everything is "
+        "put back and that attribute is not deleted; for a layer, the error names why for the first elements and the "
+        "view or layout each is in. Elements from hotlinked modules cannot be changed and are listed. Indices typed "
+        "into GDL scripts are not found, and the frame and panel classes of curtain wall Favorites and of the Curtain "
+        "Wall tool default keep the deleted attribute (named in the warnings). If a tool default, Favorite, attribute "
+        "or rule cannot be rewritten to the replacement, it keeps a copy of the deleted attribute with its name and a "
+        "new attribute id, named in the warnings. The whole call is one undo step. With dryRun true nothing is changed "
+        "and no undo step is created: the response has dryRun set to true, and each attribute that passes the checks "
+        "gets wouldDelete and lists every reference a real run would rewrite (elements, tool defaults, Favorites, "
+        "other attributes, graphic override rules, elements from hotlinked modules). Available from Archicad 27."
     ),
     params_model=DeleteAndReplaceAttributesParameters,
 )
@@ -585,6 +607,44 @@ register_tool_for_dispatch(
         "each attribute that exists gets wouldDelete."
     ),
     params_model=DeleteUserDataOfAttributesParameters,
+)
+
+
+def duplicate_attributes(conn_header: ConnHeader, params: DuplicateAttributesParameters) -> dict:
+    """
+    Duplicates attributes of any type that can be created (layers, line types, fills, composites, surfaces, layer
+    combinations, zone categories, profiles, pen tables, MEP systems, operation profiles, building materials), each
+    given by attributeId or by attributeType and attributeIndex, under a new name. The copy gets every setting of the
+    source with its extended definition (composite skins, profile geometry, fill pattern, layer combination and pen
+    table items), its classification items, the values of its custom properties that are not the default, and from
+    Archicad 26 its attribute folder. A new name that is empty or already used by an attribute of the same type is an
+    error item, never a rename; pens and fonts cannot be created, so they are error items too. Archicad chooses the
+    index of the copy (ReindexAttributes can move it) and gives it a new attribute id. What could not be copied (a
+    classification item, a property value, the folder) is listed in the warnings of the copy. Returns one item per input
+    attribute.
+    """
+    return conn_header.core.post_tapir_command(
+        command="DuplicateAttributes", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    duplicate_attributes,
+    name="attributes_duplicate_attributes",
+    title="DuplicateAttributes",
+    description=(
+        "Duplicates attributes of any type that can be created (layers, line types, fills, composites, surfaces, layer "
+        "combinations, zone categories, profiles, pen tables, MEP systems, operation profiles, building materials), "
+        "each given by attributeId or by attributeType and attributeIndex, under a new name. The copy gets every "
+        "setting of the source with its extended definition (composite skins, profile geometry, fill pattern, layer "
+        "combination and pen table items), its classification items, the values of its custom properties that are not "
+        "the default, and from Archicad 26 its attribute folder. A new name that is empty or already used by an "
+        "attribute of the same type is an error item, never a rename; pens and fonts cannot be created, so they are "
+        "error items too. Archicad chooses the index of the copy (ReindexAttributes can move it) and gives it a new "
+        "attribute id. What could not be copied (a classification item, a property value, the folder) is listed in the "
+        "warnings of the copy. Returns one item per input attribute."
+    ),
+    params_model=DuplicateAttributesParameters,
 )
 
 
@@ -781,7 +841,7 @@ register_tool_for_dispatch(
 
 def get_graphic_override_combinations(conn_header: ConnHeader) -> dict:
     """
-    Gets all graphic override combinations of the project with the rules they contain. Available from Archicad 27.
+    Gets all graphic override combinations of the project with the rules they contain.
 
     This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
     and page_token set to that token to get the next page of results.
@@ -793,9 +853,7 @@ register_tool_for_dispatch(
     get_graphic_override_combinations,
     name="attributes_get_graphic_override_combinations",
     title="GetGraphicOverrideCombinations",
-    description=(
-        "Gets all graphic override combinations of the project with the rules they contain. Available from Archicad 27."
-    ),
+    description="Gets all graphic override combinations of the project with the rules they contain.",
     params_model=None,
     pagination_field="graphicOverrideCombinations",
 )
@@ -829,7 +887,8 @@ def get_graphic_override_rules(conn_header: ConnHeader, params: GetGraphicOverri
     """
     Gets all graphic override rules of the project, with their rule group, criterion and style. With includeCriterion
     the criterion also comes as structured conditions, which CreateGraphicOverrideRules and ModifyGraphicOverrideRules
-    take back. Available from Archicad 27.
+    take back. On Archicad 25 and 26 the rules have no rule group (those versions have none) and includeCriterion has no
+    effect.
 
     This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
     and page_token set to that token to get the next page of results.
@@ -846,7 +905,8 @@ register_tool_for_dispatch(
     description=(
         "Gets all graphic override rules of the project, with their rule group, criterion and style. With "
         "includeCriterion the criterion also comes as structured conditions, which CreateGraphicOverrideRules and "
-        "ModifyGraphicOverrideRules take back. Available from Archicad 27."
+        "ModifyGraphicOverrideRules take back. On Archicad 25 and 26 the rules have no rule group (those versions have "
+        "none) and includeCriterion has no effect."
     ),
     params_model=GetGraphicOverrideRulesParameters,
     pagination_field="graphicOverrideRules",
@@ -1029,7 +1089,12 @@ register_tool_for_dispatch(
 
 
 def get_profiles(conn_header: ConnHeader, params: GetProfilesParameters) -> dict:
-    """Returns the details of the given Profile attributes."""
+    """
+    Returns the details of the given Profile attributes.
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
+    """
     return conn_header.core.post_tapir_command(
         command="GetProfiles", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1041,6 +1106,7 @@ register_tool_for_dispatch(
     title="GetProfiles",
     description="Returns the details of the given Profile attributes.",
     params_model=GetProfilesParameters,
+    pagination_field="profiles",
 )
 
 
@@ -1229,6 +1295,37 @@ register_tool_for_dispatch(
         "Archicad 27."
     ),
     params_model=ModifyGraphicOverrideRulesParameters,
+)
+
+
+def modify_layers(conn_header: ConnHeader, params: ModifyLayersParameters) -> dict:
+    """
+    Changes the given settings of existing layers: shown or hidden, locked, wireframe, the intersection group and the
+    name. Only the given fields of a layer are changed; every other setting is kept, so unlike CreateLayers with
+    overwriteExisting the whole layer need not be given. Archicad keeps the shown, locked and wireframe state of a layer
+    per open window; like CreateLayers, this changes it in the current window. A name must not be empty or used by
+    another layer, and the built-in Archicad Layer cannot be renamed. Each layer gets its own execution result. In a
+    Teamwork project the LayerSettingsDialog lockable object set must be reserved first (see ReserveLockableObjectSet).
+    """
+    return conn_header.core.post_tapir_command(
+        command="ModifyLayers", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    modify_layers,
+    name="attributes_modify_layers",
+    title="ModifyLayers",
+    description=(
+        "Changes the given settings of existing layers: shown or hidden, locked, wireframe, the intersection group and "
+        "the name. Only the given fields of a layer are changed; every other setting is kept, so unlike CreateLayers "
+        "with overwriteExisting the whole layer need not be given. Archicad keeps the shown, locked and wireframe "
+        "state of a layer per open window; like CreateLayers, this changes it in the current window. A name must not "
+        "be empty or used by another layer, and the built-in Archicad Layer cannot be renamed. Each layer gets its own "
+        "execution result. In a Teamwork project the LayerSettingsDialog lockable object set must be reserved first "
+        "(see ReserveLockableObjectSet)."
+    ),
+    params_model=ModifyLayersParameters,
 )
 
 

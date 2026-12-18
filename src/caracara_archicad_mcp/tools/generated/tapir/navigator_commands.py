@@ -4,8 +4,12 @@ from multiconn_archicad.models.tapir.commands import (
     Change3DStylesParameters,
     ChangeAddOnViewpointsParameters,
     ChangeDrawingLinkParameters,
+    ChangeLayoutSubsetSettingsParameters,
+    Create3DDocumentsParameters,
     Create3DStylesParameters,
     CreateAddOnViewpointsParameters,
+    CreateCameraSetsParameters,
+    CreateCamerasParameters,
     CreateDetailMarkersParameters,
     CreateDetailsParameters,
     CreateDrawingsParameters,
@@ -34,6 +38,8 @@ from multiconn_archicad.models.tapir.commands import (
     GetSectionsAndElevationsDetailsParameters,
     GetView2DTransformationsParameters,
     GetViewSettingsParameters,
+    ModifyCameraSetsParameters,
+    ModifyCamerasParameters,
     ModifyDetailMarkersParameters,
     ModifySectionsParameters,
     PublishPublisherSetParameters,
@@ -50,6 +56,7 @@ from multiconn_archicad.models.tapir.commands import (
     SetDocumentFrom3DDefaultsParameters,
     SetGhostStorySettingsParameters,
     SetGridSettingsParameters,
+    SetInteriorElevationsDetailsParameters,
     SetLayoutSettingsParameters,
     SetMasterLayoutContextParameters,
     SetSectionsAndElevationsDetailsParameters,
@@ -111,10 +118,10 @@ def change_drawing_link(conn_header: ConnHeader, params: ChangeDrawingLinkParame
     """
     Relinks a Drawing to a different source navigator item. Archicad has no in-place relink API, so this recreates the
     Drawing against the new source and deletes the original - the returned elementId is a NEW guid, not the input one.
-    The Drawing Title marker's own position is not preserved (undocumented Archicad limitation). The new source view is
-    made current before the Drawing is created (Archicad 27 or later), and the window and story that were active when
-    the command started are restored afterwards; the view settings (zoom, layers, scale) shown in that window are not
-    restored.
+    The Drawing Title marker's own position is not preserved (undocumented Archicad limitation). The new Drawing gets
+    the old one's update type (Manual or Automatic). The new source view is made current before the Drawing is created
+    (Archicad 27 or later), and the window and story that were active when the command started are restored afterwards;
+    the view settings (zoom, layers, scale) shown in that window are not restored.
     """
     return conn_header.core.post_tapir_command(
         command="ChangeDrawingLink", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -129,11 +136,67 @@ register_tool_for_dispatch(
         "Relinks a Drawing to a different source navigator item. Archicad has no in-place relink API, so this "
         "recreates the Drawing against the new source and deletes the original - the returned elementId is a NEW guid, "
         "not the input one. The Drawing Title marker's own position is not preserved (undocumented Archicad "
-        "limitation). The new source view is made current before the Drawing is created (Archicad 27 or later), and "
-        "the window and story that were active when the command started are restored afterwards; the view settings "
-        "(zoom, layers, scale) shown in that window are not restored."
+        "limitation). The new Drawing gets the old one's update type (Manual or Automatic). The new source view is "
+        "made current before the Drawing is created (Archicad 27 or later), and the window and story that were active "
+        "when the command started are restored afterwards; the view settings (zoom, layers, scale) shown in that "
+        "window are not restored."
     ),
     params_model=ChangeDrawingLinkParameters,
+)
+
+
+def change_layout_subset_settings(conn_header: ConnHeader, params: ChangeLayoutSubsetSettingsParameters) -> dict:
+    """
+    Changes the settings of existing Layout Book subsets (name, ID prefix, numbering style, start at, ...), the fields
+    of CreateLayoutSubset; the ones not given keep their value. The Archicad API can neither change the settings of a
+    subset nor delete one, so a new subset is created with the changed settings right after the old one, and the old
+    one's layouts and subsets are moved into it in their order; when a move fails, the ones moved before are moved back.
+    The old subset is left empty, and its id is returned with the new one's: delete it in Archicad. These navigator
+    functions are not undoable.
+    """
+    return conn_header.core.post_tapir_command(
+        command="ChangeLayoutSubsetSettings",
+        parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
+
+
+register_tool_for_dispatch(
+    change_layout_subset_settings,
+    name="navigator_change_layout_subset_settings",
+    title="ChangeLayoutSubsetSettings",
+    description=(
+        "Changes the settings of existing Layout Book subsets (name, ID prefix, numbering style, start at, ...), the "
+        "fields of CreateLayoutSubset; the ones not given keep their value. The Archicad API can neither change the "
+        "settings of a subset nor delete one, so a new subset is created with the changed settings right after the old "
+        "one, and the old one's layouts and subsets are moved into it in their order; when a move fails, the ones "
+        "moved before are moved back. The old subset is left empty, and its id is returned with the new one's: delete "
+        "it in Archicad. These navigator functions are not undoable."
+    ),
+    params_model=ChangeLayoutSubsetSettingsParameters,
+)
+
+
+def create3_d_documents(conn_header: ConnHeader, params: Create3DDocumentsParameters) -> dict:
+    """
+    Creates 3D Documents with the given names and reference IDs, in the Project Map's 3D Documents folder. Archicad
+    gives each its starting settings; Get3DDocumentSettings reads them and Set3DDocumentSettings changes its view, cut
+    and filter. Returns the databaseId and the Project Map navigatorItemId of each new 3D Document.
+    """
+    return conn_header.core.post_tapir_command(
+        command="Create3DDocuments", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    create3_d_documents,
+    name="navigator_create3_d_documents",
+    title="Create3DDocuments",
+    description=(
+        "Creates 3D Documents with the given names and reference IDs, in the Project Map's 3D Documents folder. "
+        "Archicad gives each its starting settings; Get3DDocumentSettings reads them and Set3DDocumentSettings changes "
+        "its view, cut and filter. Returns the databaseId and the Project Map navigatorItemId of each new 3D Document."
+    ),
+    params_model=Create3DDocumentsParameters,
 )
 
 
@@ -182,6 +245,57 @@ register_tool_for_dispatch(
         "created. Roots and groups can't be created in a Teamwork project. Available from Archicad 27."
     ),
     params_model=CreateAddOnViewpointsParameters,
+)
+
+
+def create_camera_sets(conn_header: ConnHeader, params: CreateCameraSetsParameters) -> dict:
+    """
+    Creates empty Camera Sets (camera paths) with the given names, and makes one the active Camera Set when isActive is
+    true. Returns their element ids, which GetCameras lists as cameraSetElementId. Delete them with DeleteElements.
+    """
+    return conn_header.core.post_tapir_command(
+        command="CreateCameraSets", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    create_camera_sets,
+    name="navigator_create_camera_sets",
+    title="CreateCameraSets",
+    description=(
+        "Creates empty Camera Sets (camera paths) with the given names, and makes one the active Camera Set when "
+        "isActive is true. Returns their element ids, which GetCameras lists as cameraSetElementId. Delete them with "
+        "DeleteElements."
+    ),
+    params_model=CreateCameraSetsParameters,
+)
+
+
+def create_cameras(conn_header: ConnHeader, params: CreateCamerasParameters) -> dict:
+    """
+    Creates perspective cameras, each added at the end of the path of the given Camera Set, from the camera and target
+    positions (with their heights) and optionally the view cone, roll angle, two-point perspective, sun (by angles or by
+    date and time), pen and the frames the animation waits at the camera; the rest comes from the Camera tool defaults,
+    and Archicad computes the Bezier direction of the path at the camera, which GetCameras reads. Returns their element
+    ids, which GetCameras lists. Delete them with DeleteElements.
+    """
+    return conn_header.core.post_tapir_command(
+        command="CreateCameras", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    create_cameras,
+    name="navigator_create_cameras",
+    title="CreateCameras",
+    description=(
+        "Creates perspective cameras, each added at the end of the path of the given Camera Set, from the camera and "
+        "target positions (with their heights) and optionally the view cone, roll angle, two-point perspective, sun "
+        "(by angles or by date and time), pen and the frames the animation waits at the camera; the rest comes from "
+        "the Camera tool defaults, and Archicad computes the Bezier direction of the path at the camera, which "
+        "GetCameras reads. Returns their element ids, which GetCameras lists. Delete them with DeleteElements."
+    ),
+    params_model=CreateCamerasParameters,
 )
 
 
@@ -270,7 +384,9 @@ def create_interior_elevations(conn_header: ConnHeader, params: CreateInteriorEl
     """
     Creates Interior Elevation elements on the floor plan. Every consecutive pair of the given points becomes one
     segment, each with its own viewpoint - feed it the corner points of a room to get an interior elevation of that
-    room.
+    room. depth sets how far each segment looks and horizontalOffset how far its depth line lies beyond its edge; the
+    depth lines are read back, and an offset Archicad did not apply fails the item and deletes the new interior
+    elevation.
     """
     return conn_header.core.post_tapir_command(
         command="CreateInteriorElevations", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -284,7 +400,9 @@ register_tool_for_dispatch(
     description=(
         "Creates Interior Elevation elements on the floor plan. Every consecutive pair of the given points becomes one "
         "segment, each with its own viewpoint - feed it the corner points of a room to get an interior elevation of "
-        "that room."
+        "that room. depth sets how far each segment looks and horizontalOffset how far its depth line lies beyond its "
+        "edge; the depth lines are read back, and an offset Archicad did not apply fails the item and deletes the new "
+        "interior elevation."
     ),
     params_model=CreateInteriorElevationsParameters,
 )
@@ -320,9 +438,10 @@ register_tool_for_dispatch(
 
 def create_sections(conn_header: ConnHeader, params: CreateSectionsParameters) -> dict:
     """
-    Creates Section elements on the floor plan. A section looks to the left of its start to end direction, with its
-    depth line that far on that side. GetDetailsOfElements reads the geometry of existing sections back. The floor plan
-    must be the active window: creation fails while a Section or Elevation window is active.
+    Creates Section elements on the floor plan, from any window. A section line is straight (startCoordinate,
+    endCoordinate) or staggered (mainCoordinates, an even number of points, more than two, with right-angled breaks). A
+    section looks to the left of its first segment, with its depth line that far on that side. GetDetailsOfElements
+    reads the geometry of existing sections back.
     """
     return conn_header.core.post_tapir_command(
         command="CreateSections", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -334,9 +453,10 @@ register_tool_for_dispatch(
     name="navigator_create_sections",
     title="CreateSections",
     description=(
-        "Creates Section elements on the floor plan. A section looks to the left of its start to end direction, with "
-        "its depth line that far on that side. GetDetailsOfElements reads the geometry of existing sections back. The "
-        "floor plan must be the active window: creation fails while a Section or Elevation window is active."
+        "Creates Section elements on the floor plan, from any window. A section line is straight (startCoordinate, "
+        "endCoordinate) or staggered (mainCoordinates, an even number of points, more than two, with right-angled "
+        "breaks). A section looks to the left of its first segment, with its depth line that far on that side. "
+        "GetDetailsOfElements reads the geometry of existing sections back."
     ),
     params_model=CreateSectionsParameters,
 )
@@ -482,8 +602,8 @@ register_tool_for_dispatch(
 
 def get3_d_cut_planes(conn_header: ConnHeader) -> dict:
     """
-    Gets whether the 3D cut planes are on and the cut planes (pa, pb, pc, pd) of the 3D window, in the form accepted by
-    Set3DCutPlanes.
+    Gets whether the 3D cut planes are on, the cut planes (pa, pb, pc, pd) of the 3D window with the pen and surface of
+    their cut faces, and the custom cut pen and surface, in the form accepted by Set3DCutPlanes.
     """
     return conn_header.core.post_tapir_command(command="Get3DCutPlanes", parameters={})
 
@@ -493,8 +613,8 @@ register_tool_for_dispatch(
     name="navigator_get3_d_cut_planes",
     title="Get3DCutPlanes",
     description=(
-        "Gets whether the 3D cut planes are on and the cut planes (pa, pb, pc, pd) of the 3D window, in the form "
-        "accepted by Set3DCutPlanes."
+        "Gets whether the 3D cut planes are on, the cut planes (pa, pb, pc, pd) of the 3D window with the pen and "
+        "surface of their cut faces, and the custom cut pen and surface, in the form accepted by Set3DCutPlanes."
     ),
     params_model=None,
 )
@@ -710,11 +830,15 @@ register_tool_for_dispatch(
 
 def get_cameras(conn_header: ConnHeader) -> dict:
     """
-    Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, its current
-    camera, and its cameras in path order. Each camera has its element id, whether it is active in the path, and its
-    perspective: camera and target position, distance, azimuth, view cone, roll angle, two-point perspective and sun, in
-    the shape Set3DProjectionSettings accepts, so passing a camera's perspective there shows its view in the 3D window.
-    Archicad cameras are always perspective; they have no name of their own.
+    Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, the first and
+    last camera its animation shows, its current camera, and its cameras in path order. Each camera has its element id,
+    whether it is active in the path, its pen, the frames the animation waits at it, the Bezier direction of the path at
+    it, and its perspective: camera and target position, distance, azimuth, view cone, roll angle, two-point perspective
+    and sun, in the shape Set3DProjectionSettings accepts, so passing a camera's perspective there shows its view in the
+    3D window. Archicad cameras are always perspective; they have no name of their own.
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
     """
     return conn_header.core.post_tapir_command(command="GetCameras", parameters={})
 
@@ -724,13 +848,16 @@ register_tool_for_dispatch(
     name="navigator_get_cameras",
     title="GetCameras",
     description=(
-        "Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, its "
-        "current camera, and its cameras in path order. Each camera has its element id, whether it is active in the "
-        "path, and its perspective: camera and target position, distance, azimuth, view cone, roll angle, two-point "
-        "perspective and sun, in the shape Set3DProjectionSettings accepts, so passing a camera's perspective there "
-        "shows its view in the 3D window. Archicad cameras are always perspective; they have no name of their own."
+        "Gets the Camera Sets (camera paths) of the project with their name, whether the set is the active one, the "
+        "first and last camera its animation shows, its current camera, and its cameras in path order. Each camera has "
+        "its element id, whether it is active in the path, its pen, the frames the animation waits at it, the Bezier "
+        "direction of the path at it, and its perspective: camera and target position, distance, azimuth, view cone, "
+        "roll angle, two-point perspective and sun, in the shape Set3DProjectionSettings accepts, so passing a "
+        "camera's perspective there shows its view in the 3D window. Archicad cameras are always perspective; they "
+        "have no name of their own."
     ),
     params_model=None,
+    pagination_field="cameraSets",
 )
 
 
@@ -1093,7 +1220,12 @@ register_tool_for_dispatch(
 def get_sections_and_elevations_details(
     conn_header: ConnHeader, params: GetSectionsAndElevationsDetailsParameters
 ) -> dict:
-    """Gets every configurable setting of the given Section and Elevation elements, with their name and reference ID."""
+    """
+    Gets every configurable setting of the given Section and Elevation elements, with their name and reference ID.
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
+    """
     return conn_header.core.post_tapir_command(
         command="GetSectionsAndElevationsDetails",
         parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -1108,6 +1240,7 @@ register_tool_for_dispatch(
         "Gets every configurable setting of the given Section and Elevation elements, with their name and reference ID."
     ),
     params_model=GetSectionsAndElevationsDetailsParameters,
+    pagination_field="detailsOfElements",
 )
 
 
@@ -1134,7 +1267,11 @@ register_tool_for_dispatch(
 
 
 def get_view2_d_transformations(conn_header: ConnHeader, params: GetView2DTransformationsParameters) -> dict:
-    """Get zoom and rotation of 2D views"""
+    """
+    Get the zoom and rotation of 2D windows. For a View Map view that saves its zoom (as SetViewRotation makes it do) it
+    returns the zoom and rotation the view is saved with, like GetViewSettings; for any other navigator item, and for
+    databases, the current zoom and rotation of the database behind it.
+    """
     return conn_header.core.post_tapir_command(
         command="GetView2DTransformations", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1144,7 +1281,11 @@ register_tool_for_dispatch(
     get_view2_d_transformations,
     name="navigator_get_view2_d_transformations",
     title="GetView2DTransformations",
-    description="Get zoom and rotation of 2D views",
+    description=(
+        "Get the zoom and rotation of 2D windows. For a View Map view that saves its zoom (as SetViewRotation makes it "
+        "do) it returns the zoom and rotation the view is saved with, like GetViewSettings; for any other navigator "
+        "item, and for databases, the current zoom and rotation of the database behind it."
+    ),
     params_model=GetView2DTransformationsParameters,
 )
 
@@ -1170,7 +1311,12 @@ register_tool_for_dispatch(
 
 
 def get_view_settings(conn_header: ConnHeader, params: GetViewSettingsParameters) -> dict:
-    """Gets the view settings of navigator items"""
+    """
+    Gets the view settings of navigator items, including a view's own (custom) layer states
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
+    """
     return conn_header.core.post_tapir_command(
         command="GetViewSettings", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1180,18 +1326,69 @@ register_tool_for_dispatch(
     get_view_settings,
     name="navigator_get_view_settings",
     title="GetViewSettings",
-    description="Gets the view settings of navigator items",
+    description="Gets the view settings of navigator items, including a view's own (custom) layer states",
     params_model=GetViewSettingsParameters,
+    pagination_field="viewSettings",
+)
+
+
+def modify_camera_sets(conn_header: ConnHeader, params: ModifyCameraSetsParameters) -> dict:
+    """
+    Renames Camera Sets (camera paths) and makes one of them the active Camera Set (isActive true); the set active
+    before is then no longer active. Values not given are kept.
+    """
+    return conn_header.core.post_tapir_command(
+        command="ModifyCameraSets", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    modify_camera_sets,
+    name="navigator_modify_camera_sets",
+    title="ModifyCameraSets",
+    description=(
+        "Renames Camera Sets (camera paths) and makes one of them the active Camera Set (isActive true); the set "
+        "active before is then no longer active. Values not given are kept."
+    ),
+    params_model=ModifyCameraSetsParameters,
+)
+
+
+def modify_cameras(conn_header: ConnHeader, params: ModifyCamerasParameters) -> dict:
+    """
+    Changes perspective cameras: the camera and target positions (with their heights), view cone, roll angle, two-point
+    perspective, sun (by angles or by date and time), pen and the frames the animation waits at the camera. Values not
+    given are kept; each camera keeps its element id, its Camera Set and its place in the path. View cone and roll angle
+    are in the units GetCameras returns them.
+    """
+    return conn_header.core.post_tapir_command(
+        command="ModifyCameras", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    modify_cameras,
+    name="navigator_modify_cameras",
+    title="ModifyCameras",
+    description=(
+        "Changes perspective cameras: the camera and target positions (with their heights), view cone, roll angle, "
+        "two-point perspective, sun (by angles or by date and time), pen and the frames the animation waits at the "
+        "camera. Values not given are kept; each camera keeps its element id, its Camera Set and its place in the "
+        "path. View cone and roll angle are in the units GetCameras returns them."
+    ),
+    params_model=ModifyCamerasParameters,
 )
 
 
 def modify_detail_markers(conn_header: ConnHeader, params: ModifyDetailMarkersParameters) -> dict:
     """
     Changes the name, the reference ID, the clip polygon, the boundary's pen and line type, the marker symbol's angle,
-    always-horizontal setting and pen of Detail and Worksheet markers. Not written: the base point (Archicad places it
-    at the center of the clip polygon's bounding box when the marker is created), the viewpoint the marker refers to,
-    and the marker symbol's other settings, which are parameters of the library part placed as the marker (markerId in
-    GetDetailsOfElements). A value Archicad did not apply gets a failed execution result.
+    always-horizontal setting and pen, and 'Copy construction elements only' of Detail and Worksheet markers. Not
+    written: the base point (Archicad places it at the center of the clip polygon's bounding box when the marker is
+    created), the viewpoint the marker refers to, and the marker symbol's other settings, which are parameters of the
+    library part placed as the marker (markerId in GetDetailsOfElements). A value Archicad did not apply gets a failed
+    execution result, and everything the item changed is put back as it was and read back; the boundary pen is refused,
+    as Archicad reads the marker symbol's pen as the marker's pen.
     """
     return conn_header.core.post_tapir_command(
         command="ModifyDetailMarkers", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1204,11 +1401,12 @@ register_tool_for_dispatch(
     title="ModifyDetailMarkers",
     description=(
         "Changes the name, the reference ID, the clip polygon, the boundary's pen and line type, the marker symbol's "
-        "angle, always-horizontal setting and pen of Detail and Worksheet markers. Not written: the base point "
-        "(Archicad places it at the center of the clip polygon's bounding box when the marker is created), the "
-        "viewpoint the marker refers to, and the marker symbol's other settings, which are parameters of the library "
-        "part placed as the marker (markerId in GetDetailsOfElements). A value Archicad did not apply gets a failed "
-        "execution result."
+        "angle, always-horizontal setting and pen, and 'Copy construction elements only' of Detail and Worksheet "
+        "markers. Not written: the base point (Archicad places it at the center of the clip polygon's bounding box "
+        "when the marker is created), the viewpoint the marker refers to, and the marker symbol's other settings, "
+        "which are parameters of the library part placed as the marker (markerId in GetDetailsOfElements). A value "
+        "Archicad did not apply gets a failed execution result, and everything the item changed is put back as it was "
+        "and read back; the boundary pen is refused, as Archicad reads the marker symbol's pen as the marker's pen."
     ),
     params_model=ModifyDetailMarkersParameters,
 )
@@ -1216,8 +1414,11 @@ register_tool_for_dispatch(
 
 def modify_sections(conn_header: ConnHeader, params: ModifySectionsParameters) -> dict:
     """
-    Changes the name and the reference ID of Section and Elevation elements, which the Project Map and the markers show.
-    GetDetailsOfElements reads those of a Section back as name and idStr.
+    Changes the name and the reference ID of Section and Elevation elements, which the Project Map and the markers show,
+    and moves their section line (startCoordinate, endCoordinate, which move the ends of a staggered line along its
+    first and last segment, or every point with mainCoordinates) and depth line (depth, only with the horizontal range
+    Limited, which SetSectionsAndElevationsDetails sets). GetDetailsOfElements reads them back as name, idStr,
+    startCoordinate, endCoordinate and depth.
     """
     return conn_header.core.post_tapir_command(
         command="ModifySections", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1230,14 +1431,23 @@ register_tool_for_dispatch(
     title="ModifySections",
     description=(
         "Changes the name and the reference ID of Section and Elevation elements, which the Project Map and the "
-        "markers show. GetDetailsOfElements reads those of a Section back as name and idStr."
+        "markers show, and moves their section line (startCoordinate, endCoordinate, which move the ends of a "
+        "staggered line along its first and last segment, or every point with mainCoordinates) and depth line (depth, "
+        "only with the horizontal range Limited, which SetSectionsAndElevationsDetails sets). GetDetailsOfElements "
+        "reads them back as name, idStr, startCoordinate, endCoordinate and depth."
     ),
     params_model=ModifySectionsParameters,
 )
 
 
 def publish_publisher_set(conn_header: ConnHeader, params: PublishPublisherSetParameters) -> dict:
-    """Performs a publish operation on the currently opened project. Only the given publisher set will be published."""
+    """
+    Performs a publish operation on the currently opened project. Only the given publisher set will be published. The
+    command answers when Archicad's API reports the publishing done; for a local or LAN output folder the answer names
+    the folder and lists the files created or changed in it (writtenFiles). A large set can take minutes, so give the
+    call a long enough timeout. The output format of each item is the one set in the publisher set: Archicad's API
+    cannot choose it per call.
+    """
     return conn_header.core.post_tapir_command(
         command="PublishPublisherSet", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1248,7 +1458,11 @@ register_tool_for_dispatch(
     name="navigator_publish_publisher_set",
     title="PublishPublisherSet",
     description=(
-        "Performs a publish operation on the currently opened project. Only the given publisher set will be published."
+        "Performs a publish operation on the currently opened project. Only the given publisher set will be published. "
+        "The command answers when Archicad's API reports the publishing done; for a local or LAN output folder the "
+        "answer names the folder and lists the files created or changed in it (writtenFiles). A large set can take "
+        "minutes, so give the call a long enough timeout. The output format of each item is the one set in the "
+        "publisher set: Archicad's API cannot choose it per call."
     ),
     params_model=PublishPublisherSetParameters,
 )
@@ -1260,9 +1474,14 @@ def rename_navigator_item(conn_header: ConnHeader, params: RenameNavigatorItemPa
     name of the Drawing. newId sets the custom layout number of a layout and the custom ID of any other item. For a
     Project Map section, elevation, detail or worksheet the name and ID of the element behind the viewpoint are changed,
     for an interior elevation those of the segment the item stands for; the change is undone when the item does not show
-    the new name. The name and ID of other Project Map items (stories, schedules, ...) cannot be changed. Fails when
-    Archicad refuses the change or does not apply the new name or ID. With customName false the item drops its custom
-    name and follows its Project Map source again.
+    the new name. An independent detail or worksheet (one without a marker, e.g. made with CreateDetails or
+    CreateWorksheets) gets the new name and ID as the name and reference ID of its database, as GetDatabases lists them.
+    A folder of the Project Map (Archicad 30) is renamed like a View Map folder, and its clone folders in the View Map
+    follow; Archicad keeps the ID of a folder but does not show it in the Navigator. The name and ID of other Project
+    Map items (stories, schedules, ...) cannot be changed. A publisher set cannot be renamed (Archicad's API only reads
+    publisher sets), so a new name or ID for the root item of a publisher set is refused. Fails when Archicad refuses
+    the change or does not apply the new name or ID. With customName false the item drops its custom name and follows
+    its Project Map source again.
     """
     return conn_header.core.post_tapir_command(
         command="RenameNavigatorItem", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1278,9 +1497,14 @@ register_tool_for_dispatch(
         "custom name of the Drawing. newId sets the custom layout number of a layout and the custom ID of any other "
         "item. For a Project Map section, elevation, detail or worksheet the name and ID of the element behind the "
         "viewpoint are changed, for an interior elevation those of the segment the item stands for; the change is "
-        "undone when the item does not show the new name. The name and ID of other Project Map items (stories, "
-        "schedules, ...) cannot be changed. Fails when Archicad refuses the change or does not apply the new name or "
-        "ID. With customName false the item drops its custom name and follows its Project Map source again."
+        "undone when the item does not show the new name. An independent detail or worksheet (one without a marker, "
+        "e.g. made with CreateDetails or CreateWorksheets) gets the new name and ID as the name and reference ID of "
+        "its database, as GetDatabases lists them. A folder of the Project Map (Archicad 30) is renamed like a View "
+        "Map folder, and its clone folders in the View Map follow; Archicad keeps the ID of a folder but does not show "
+        "it in the Navigator. The name and ID of other Project Map items (stories, schedules, ...) cannot be changed. "
+        "A publisher set cannot be renamed (Archicad's API only reads publisher sets), so a new name or ID for the "
+        "root item of a publisher set is refused. Fails when Archicad refuses the change or does not apply the new "
+        "name or ID. With customName false the item drops its custom name and follows its Project Map source again."
     ),
     params_model=RenameNavigatorItemParameters,
 )
@@ -1289,7 +1513,8 @@ register_tool_for_dispatch(
 def reorder_navigator_items(conn_header: ConnHeader, params: ReorderNavigatorItemsParameters) -> dict:
     """
     Reorders the children of a navigator item to match the given order. Works around MoveNavigatorItem being unable to
-    reposition an item within its current parent, by bouncing it through a sibling.
+    reposition an item within its current parent, by bouncing it through a sibling folder, or through the parent's own
+    parent when no sibling can host it (for example a folder with only views and clone folders).
     """
     return conn_header.core.post_tapir_command(
         command="ReorderNavigatorItems", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1302,7 +1527,8 @@ register_tool_for_dispatch(
     title="ReorderNavigatorItems",
     description=(
         "Reorders the children of a navigator item to match the given order. Works around MoveNavigatorItem being "
-        "unable to reposition an item within its current parent, by bouncing it through a sibling."
+        "unable to reposition an item within its current parent, by bouncing it through a sibling folder, or through "
+        "the parent's own parent when no sibling can host it (for example a folder with only views and clone folders)."
     ),
     params_model=ReorderNavigatorItemsParameters,
 )
@@ -1325,7 +1551,10 @@ register_tool_for_dispatch(
 
 
 def set3_d_cut_planes(conn_header: ConnHeader, params: Set3DCutPlanesParameters) -> dict:
-    """Sets the 3D cut planes. An empty cutPlanes array switches the 3D cut off."""
+    """
+    Sets the 3D cut planes (pa*x + pb*y + pc*z = pd, cutting away the side the normal points to), with the pen and
+    surface of their cut faces, and turns 3D Cutaway on. An empty cutPlanes array switches the 3D cut off.
+    """
     return conn_header.core.post_tapir_command(
         command="Set3DCutPlanes", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1335,7 +1564,10 @@ register_tool_for_dispatch(
     set3_d_cut_planes,
     name="navigator_set3_d_cut_planes",
     title="Set3DCutPlanes",
-    description="Sets the 3D cut planes. An empty cutPlanes array switches the 3D cut off.",
+    description=(
+        "Sets the 3D cut planes (pa*x + pb*y + pc*z = pd, cutting away the side the normal points to), with the pen "
+        "and surface of their cut faces, and turns 3D Cutaway on. An empty cutPlanes array switches the 3D cut off."
+    ),
     params_model=Set3DCutPlanesParameters,
 )
 
@@ -1415,8 +1647,11 @@ register_tool_for_dispatch(
 def set3_d_window_settings(conn_header: ConnHeader, params: Set3DWindowSettingsParameters) -> dict:
     """
     Changes the pixel size of the 3D window and/or the zoom (scale and displacement) of its projection; the values not
-    given are kept. Returns the settings read back after the change. Archicad may need a rebuild of the 3D window
-    (RebuildView) before it shows the change, e.g. before SaveCurrentWindowAsImage.
+    given are kept. Returns the settings read back after the change, and an error naming each given value Archicad did
+    not keep. Archicad resets the zoom of a resized window after the command has answered (Archicad 25 to 30), so a call
+    that changes the size and gives a zoom is refused without changing anything: set the zoom in a call of its own after
+    the resize. Archicad may need a rebuild of the 3D window (RebuildView) before it shows the change, e.g. before
+    SaveCurrentWindowAsImage.
     """
     return conn_header.core.post_tapir_command(
         command="Set3DWindowSettings", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1429,8 +1664,11 @@ register_tool_for_dispatch(
     title="Set3DWindowSettings",
     description=(
         "Changes the pixel size of the 3D window and/or the zoom (scale and displacement) of its projection; the "
-        "values not given are kept. Returns the settings read back after the change. Archicad may need a rebuild of "
-        "the 3D window (RebuildView) before it shows the change, e.g. before SaveCurrentWindowAsImage."
+        "values not given are kept. Returns the settings read back after the change, and an error naming each given "
+        "value Archicad did not keep. Archicad resets the zoom of a resized window after the command has answered "
+        "(Archicad 25 to 30), so a call that changes the size and gives a zoom is refused without changing anything: "
+        "set the zoom in a call of its own after the resize. Archicad may need a rebuild of the 3D window "
+        "(RebuildView) before it shows the change, e.g. before SaveCurrentWindowAsImage."
     ),
     params_model=Set3DWindowSettingsParameters,
 )
@@ -1468,7 +1706,8 @@ def set_active_renovation_filter(conn_header: ConnHeader, params: SetActiveRenov
     """
     Sets the renovation filter of the current window (Document > Renovation > Renovation Filter), given by its
     renovationFilterId from GetRenovationFilters or by its name. Saved views keep their own filter: change that with
-    SetViewSettings.
+    SetViewSettings. A section, elevation, interior elevation or 3D document that is not set to Auto-rebuild Model is
+    refused, because Archicad would ask about it in a dialog a JSON command cannot answer.
     """
     return conn_header.core.post_tapir_command(
         command="SetActiveRenovationFilter", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1482,7 +1721,8 @@ register_tool_for_dispatch(
     description=(
         "Sets the renovation filter of the current window (Document > Renovation > Renovation Filter), given by its "
         "renovationFilterId from GetRenovationFilters or by its name. Saved views keep their own filter: change that "
-        "with SetViewSettings."
+        "with SetViewSettings. A section, elevation, interior elevation or 3D document that is not set to Auto-rebuild "
+        "Model is refused, because Archicad would ask about it in a dialog a JSON command cannot answer."
     ),
     params_model=SetActiveRenovationFilterParameters,
 )
@@ -1556,6 +1796,42 @@ register_tool_for_dispatch(
 )
 
 
+def set_interior_elevations_details(conn_header: ConnHeader, params: SetInteriorElevationsDetailsParameters) -> dict:
+    """
+    Sets settings of the given Interior Elevation elements: the stories they are shown on, the common marker's
+    visibility, pen, font and sizes, and for each segment, chosen by its index in GetDetailsOfElements' segments, its
+    name, reference ID and the segment settings of SetSectionsAndElevationsDetails. The element keeps its GUID and its
+    segments keep their viewpoints. A bad segment entry changes nothing on that element, a change Archicad refuses fails
+    the item with the fields that were asked for, and a change Archicad does not keep (read back after the change) fails
+    the item with the fields it did not apply. Archicad writes a segment's settings onto the other segments of an
+    interior elevation too, and does not keep the common marker's pen, font, sizes or visibility: such a change fails
+    the item, names the fields and segments, and the interior elevation is put back as it was.
+    """
+    return conn_header.core.post_tapir_command(
+        command="SetInteriorElevationsDetails",
+        parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
+
+
+register_tool_for_dispatch(
+    set_interior_elevations_details,
+    name="navigator_set_interior_elevations_details",
+    title="SetInteriorElevationsDetails",
+    description=(
+        "Sets settings of the given Interior Elevation elements: the stories they are shown on, the common marker's "
+        "visibility, pen, font and sizes, and for each segment, chosen by its index in GetDetailsOfElements' segments, "
+        "its name, reference ID and the segment settings of SetSectionsAndElevationsDetails. The element keeps its "
+        "GUID and its segments keep their viewpoints. A bad segment entry changes nothing on that element, a change "
+        "Archicad refuses fails the item with the fields that were asked for, and a change Archicad does not keep "
+        "(read back after the change) fails the item with the fields it did not apply. Archicad writes a segment's "
+        "settings onto the other segments of an interior elevation too, and does not keep the common marker's pen, "
+        "font, sizes or visibility: such a change fails the item, names the fields and segments, and the interior "
+        "elevation is put back as it was."
+    ),
+    params_model=SetInteriorElevationsDetailsParameters,
+)
+
+
 def set_layout_settings(conn_header: ConnHeader, params: SetLayoutSettingsParameters) -> dict:
     """
     Sets settings of layouts, including their master layout and Layout Info Panel custom data fields. In Teamwork the
@@ -1609,7 +1885,10 @@ def set_sections_and_elevations_details(
 ) -> dict:
     """
     Sets settings of the given Section and Elevation elements: pens, line types, horizontal and vertical range, model
-    effects, story handles and markers. The name and the reference ID are changed with ModifySections.
+    effects, story handles and markers, and the marker reference (markerReference: makes a marker unlinked, and whether
+    it refers to the drawing; a link to a viewpoint, view or drawing is refused, as Archicad does not keep one written
+    through its API, and a change Archicad does not keep fails the item). The name and the reference ID are changed with
+    ModifySections.
     """
     return conn_header.core.post_tapir_command(
         command="SetSectionsAndElevationsDetails",
@@ -1623,7 +1902,10 @@ register_tool_for_dispatch(
     title="SetSectionsAndElevationsDetails",
     description=(
         "Sets settings of the given Section and Elevation elements: pens, line types, horizontal and vertical range, "
-        "model effects, story handles and markers. The name and the reference ID are changed with ModifySections."
+        "model effects, story handles and markers, and the marker reference (markerReference: makes a marker unlinked, "
+        "and whether it refers to the drawing; a link to a viewpoint, view or drawing is refused, as Archicad does not "
+        "keep one written through its API, and a change Archicad does not keep fails the item). The name and the "
+        "reference ID are changed with ModifySections."
     ),
     params_model=SetSectionsAndElevationsDetailsParameters,
 )
@@ -1656,7 +1938,11 @@ register_tool_for_dispatch(
 def set_view_options(conn_header: ConnHeader, params: SetViewOptionsParameters) -> dict:
     """
     Switches the current plan window to a model view option combination by index, and/or changes the given model view
-    options and on-screen view options. With an index, the model view options stored in the combination apply.
+    options and on-screen view options. With an index, the model view options stored in the combination apply. The
+    options are read back, and a given field Archicad did not keep (with an index, a given on-screen view option) fails
+    the call with the value it kept; the fields Archicad kept stay changed. Archicad 29 does not keep the railing
+    components shown in the floor plan (modelViewOptions.railing, railing2DDisplayComp*) changed this way, so such a
+    change is reported as not kept; GetViewOptions reads them.
     """
     return conn_header.core.post_tapir_command(
         command="SetViewOptions", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1670,7 +1956,10 @@ register_tool_for_dispatch(
     description=(
         "Switches the current plan window to a model view option combination by index, and/or changes the given model "
         "view options and on-screen view options. With an index, the model view options stored in the combination "
-        "apply."
+        "apply. The options are read back, and a given field Archicad did not keep (with an index, a given on-screen "
+        "view option) fails the call with the value it kept; the fields Archicad kept stay changed. Archicad 29 does "
+        "not keep the railing components shown in the floor plan (modelViewOptions.railing, railing2DDisplayComp*) "
+        "changed this way, so such a change is reported as not kept; GetViewOptions reads them."
     ),
     params_model=SetViewOptionsParameters,
 )
@@ -1750,7 +2039,9 @@ def store_view_settings(conn_header: ConnHeader, params: StoreViewSettingsParame
     """
     Stores the current view settings (action Store) and puts them back later (action Restore), for example before and
     after a script that changes the view. The two must be called in pairs and cannot be stacked. Restoring may rebuild
-    the view.
+    the view. Archicad does not document which settings it stores, and Restore does not bring back the zoom or the
+    Partial Structure Display of the window (seen in Archicad 29): a script that changes them reads them first
+    (GetView2DTransformations, GetStructureDisplay) and sets them back itself (SetZoom, SetStructureDisplay).
     """
     return conn_header.core.post_tapir_command(
         command="StoreViewSettings", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1764,7 +2055,10 @@ register_tool_for_dispatch(
     description=(
         "Stores the current view settings (action Store) and puts them back later (action Restore), for example before "
         "and after a script that changes the view. The two must be called in pairs and cannot be stacked. Restoring "
-        "may rebuild the view."
+        "may rebuild the view. Archicad does not document which settings it stores, and Restore does not bring back "
+        "the zoom or the Partial Structure Display of the window (seen in Archicad 29): a script that changes them "
+        "reads them first (GetView2DTransformations, GetStructureDisplay) and sets them back itself (SetZoom, "
+        "SetStructureDisplay)."
     ),
     params_model=StoreViewSettingsParameters,
 )

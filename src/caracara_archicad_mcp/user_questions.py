@@ -13,7 +13,7 @@ from mcp.server.mcpserver import AcceptedElicitation, CancelledElicitation, Cont
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel
 
-from caracara_archicad_mcp.safety import ensure_allowed, irreversible_reason
+from caracara_archicad_mcp.safety import ensure_allowed, irreversible_reason, is_menu_action
 from caracara_archicad_mcp.tools.tool_registry import TOOL_DISCOVERY_CATALOG
 
 # What a resolver that asks the user found: the user's answer, or a plain value when nobody was asked.
@@ -31,11 +31,28 @@ def client_can_ask(ctx: Context) -> bool:
     return elicitation is not None and (elicitation.form is not None or elicitation.url is None)
 
 
+def archicad_command(name: str) -> str:
+    """The Archicad command behind a tool name: its catalog title, or the name of a menu command."""
+    return name if is_menu_action(name) else TOOL_DISCOVERY_CATALOG[name]["title"]
+
+
 def _irreversible(name: str) -> tuple[str, str] | None:
     """The Archicad command behind a tool name and why it cannot be taken back, if it cannot."""
-    command = TOOL_DISCOVERY_CATALOG.get(name, {}).get("title")
+    command = name if is_menu_action(name) else TOOL_DISCOVERY_CATALOG.get(name, {}).get("title")
     reason = irreversible_reason(command) if command else None
     return (command, reason) if reason else None
+
+
+def _menu_label(name: str, arguments: dict) -> str:
+    """The menu item's title for the user, from the target Archicad's menu; the name alone if it cannot be read."""
+    # Imported here: the menu module loads the tools package, which imports this module.
+    from caracara_archicad_mcp.tools.custom.menu import menu_entries
+
+    try:
+        entry = menu_entries(int(arguments["port"])).get(name)
+    except (KeyError, TypeError, ValueError, ToolError):
+        return name
+    return f"the menu command '{entry.title}' ({name})" if entry else name
 
 
 async def ask_before_irreversible(name: str, arguments: dict, ctx: Context) -> Elicit[GoAhead] | None:
@@ -52,7 +69,8 @@ async def ask_before_irreversible(name: str, arguments: dict, ctx: Context) -> E
     except ToolError:
         # archicad_call_tool refuses it itself, so there is nothing to ask about.
         return None
-    return Elicit(f"The AI wants to run {command} in Archicad, which {reason}. Go ahead?", GoAhead)
+    label = _menu_label(name, arguments) if is_menu_action(command) else command
+    return Elicit(f"The AI wants to run {label} in Archicad, which {reason}. Go ahead?", GoAhead)
 
 
 def confirmed_arguments(name: str, arguments: dict, user_answer: UserAnswer) -> dict:

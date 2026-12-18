@@ -42,7 +42,8 @@
       "env": {
         "CARACARA_MCP_READ_ONLY": "${user_config.read_only}",
         "CARACARA_MCP_ALLOW_IMAGES": "${user_config.allow_images}",
-        "CARACARA_MCP_ALLOW_SESSION_COMMANDS": "${user_config.allow_session_commands}"
+        "CARACARA_MCP_ALLOW_SESSION_COMMANDS": "${user_config.allow_session_commands}",
+        "CARACARA_MCP_ALLOW_MENU_ACTIONS": "${user_config.allow_menu_actions}"
       }
     }
   },
@@ -65,6 +66,13 @@
       "type": "boolean",
       "title": "Allow closing and replacing the open project",
       "description": "Let the AI close the open project or start a new one. Archicad discards any unsaved changes when that happens, and the AI cannot tell whether you have unsaved work. Off by default; read-only mode still blocks these commands.",
+      "default": false,
+      "required": false
+    },
+    "allow_menu_actions": {
+      "type": "boolean",
+      "title": "Allow Archicad menu commands",
+      "description": "Let the AI run Archicad menu commands that open no dialog. The server cannot tell what a menu item does, so you are asked before each one. Off by default; read-only mode still blocks them. Needs Tapir 3.0.0.",
       "default": false,
       "required": false
     }

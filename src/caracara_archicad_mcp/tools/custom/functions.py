@@ -21,7 +21,7 @@ from multiconn_archicad.errors import AddOnCommandUnavailable, APIErrorBase
 from pydantic import ValidationError
 
 from caracara_archicad_mcp.app import CARACARA_VERSION, mcp
-from caracara_archicad_mcp.context import job_store_instance, multi_conn_instance
+from caracara_archicad_mcp.context import get_header, job_store_instance, multi_conn_instance
 from caracara_archicad_mcp.file_paths import confine_write_paths
 from caracara_archicad_mcp.jobs import JobStore
 from caracara_archicad_mcp.pagination import PaginationRequest, prepare_result
@@ -37,12 +37,16 @@ from caracara_archicad_mcp.tools.custom.models import (
     UnavailableInstance,
 )
 from caracara_archicad_mcp.tools.tool_registry import (
-    TOOL_DISCOVERY_CATALOG,
     ToolRegistryEntry,
     get_tool_entry,
     get_tool_input_schema,
 )
-from caracara_archicad_mcp.user_questions import UserAnswer, ask_before_irreversible, confirmed_arguments
+from caracara_archicad_mcp.user_questions import (
+    UserAnswer,
+    archicad_command,
+    ask_before_irreversible,
+    confirmed_arguments,
+)
 from caracara_archicad_mcp.validation_errors import format_validation_error
 
 log = logging.getLogger()
@@ -126,7 +130,7 @@ def _build_missing_tapir_instance() -> UnavailableInstance:
 
 def ready_instance(port: int) -> ReadyInstance:
     """Describe the active Archicad instance on a port: project, versions and path."""
-    return _build_ready_instance(port, _get_header(port))
+    return _build_ready_instance(port, get_header(port))
 
 
 def _build_ready_instance(port: int, header: ConnHeader) -> ReadyInstance:
@@ -207,16 +211,16 @@ mcp.add_tool(
 def archicad_get_command_schema(command_name: str) -> CommandSchema:
     log.info(f"Executing archicad_get_command_schema for: {command_name}")
     try:
-        tool = TOOL_DISCOVERY_CATALOG[command_name]
-    except KeyError:
+        schema = get_tool_input_schema(command_name)
+    except ToolError:
         raise ToolError(
             f"Command '{command_name}' not found. Please use 'archicad_list_commands' "
             f"to verify the exact spelling of the command name."
         ) from None
 
     return CommandSchema(
-        name=tool["name"],
-        input_schema=get_tool_input_schema(command_name),
+        name=command_name,
+        input_schema=schema,
     )
 
 
@@ -265,7 +269,7 @@ async def archicad_call_tool(
 async def archicad_read_tool(name: str, arguments: dict) -> Annotated[CallToolResult, dict]:
     log.info(f"Executing archicad_read_tool for tool: {name}")
     get_tool_entry(name)
-    command = TOOL_DISCOVERY_CATALOG[name]["title"]
+    command = archicad_command(name)
     if not is_reading_command(command):
         raise ToolError(f"'{command}' can change the project, its view or files; send it with archicad_call_tool.")
     return await _call_command(name, arguments)
@@ -292,7 +296,7 @@ async def _call_command(name: str, arguments: dict) -> CallToolResult:
             arguments["params"] = {"fields": fields_arg}
 
     tool_entry = get_tool_entry(name)
-    ensure_allowed(TOOL_DISCOVERY_CATALOG[name]["title"])
+    ensure_allowed(archicad_command(name))
     try:
         validated_arguments = tool_entry.arguments_model.model_validate(arguments)
     except ValidationError as e:
@@ -328,7 +332,7 @@ def _read_cached_page(name: str, tool_entry: ToolRegistryEntry, arguments: Any, 
 
 def _execute_tool(name: str, tool_entry: ToolRegistryEntry, validated_arguments: Any, job_handle: str) -> Any:
     port = validated_arguments.port
-    conn_header = _get_header(port)
+    conn_header = get_header(port)
 
     call_args: dict[str, Any] = {"conn_header": conn_header}
 
@@ -378,19 +382,6 @@ def _pagination_request(
 def _serialized_parameters(params: Any) -> str:
     parameters = params.model_dump(mode="json", by_alias=True, exclude_none=True) if params is not None else {}
     return json.dumps(parameters, sort_keys=True, separators=(",", ":"))
-
-
-def _get_header(port: int) -> ConnHeader:
-    multi_conn = multi_conn_instance.get()
-    if Port(port) not in multi_conn.open_port_headers:
-        # A fresh server knows no ports until discovery runs, and the model may already know
-        # the port from an earlier conversation; look at that one port instead of failing.
-        multi_conn.refresh.from_ports(Port(port))
-        multi_conn.connect.from_ports(Port(port))
-    try:
-        return multi_conn.open_port_headers[Port(port)]
-    except KeyError:
-        raise ToolError(f"Port {port} is not an active Archicad connection.") from None
 
 
 @mcp.tool(

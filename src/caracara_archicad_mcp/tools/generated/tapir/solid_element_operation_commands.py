@@ -7,6 +7,7 @@ from multiconn_archicad.models.tapir.commands import (
     GetMergedElementsParameters,
     GetSolidElementLinksParameters,
     MergeElementsParameters,
+    RemoveElementTrimDirectionParameters,
     RemoveElementTrimsParameters,
     RemoveSolidElementLinksParameters,
     TrimElementsParameters,
@@ -17,7 +18,12 @@ from caracara_archicad_mcp.tools.tool_registry import register_tool_for_dispatch
 
 
 def create_solid_element_links(conn_header: ConnHeader, params: CreateSolidElementLinksParameters) -> dict:
-    """Creates solid element operation links between target and operator elements."""
+    """
+    Creates solid element operation links between target and operator elements. An MEP route is linked by its routing
+    element (the whole route, with its elbows, is the operator) or by one of its rigid segments; a routing segment has
+    no 3D body of its own and is refused. The cut is in the target's 3D model (Get3DGeometryOfElements); the floor plan
+    symbol of a Slab does not show it, unlike a hole of its polygon.
+    """
     return conn_header.core.post_tapir_command(
         command="CreateSolidElementLinks", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -27,7 +33,12 @@ register_tool_for_dispatch(
     create_solid_element_links,
     name="solid_ops_create_solid_element_links",
     title="CreateSolidElementLinks",
-    description="Creates solid element operation links between target and operator elements.",
+    description=(
+        "Creates solid element operation links between target and operator elements. An MEP route is linked by its "
+        "routing element (the whole route, with its elbows, is the operator) or by one of its rigid segments; a "
+        "routing segment has no 3D body of its own and is refused. The cut is in the target's 3D model "
+        "(Get3DGeometryOfElements); the floor plan symbol of a Slab does not show it, unlike a hole of its polygon."
+    ),
     params_model=CreateSolidElementLinksParameters,
 )
 
@@ -135,6 +146,36 @@ register_tool_for_dispatch(
         "decides which elements and type combinations it merges), the result is a failure, not a success."
     ),
     params_model=MergeElementsParameters,
+)
+
+
+def remove_element_trim_direction(conn_header: ConnHeader, params: RemoveElementTrimDirectionParameters) -> dict:
+    """
+    Removes one direction of a trim: the trim of an element by a roof or shell, keeping the other direction when the two
+    trim each other (two roofs or shells). The Archicad API can only remove both directions at once, so the command
+    reads the other direction and its trim type, removes the trim and trims the other direction again, in one undo step,
+    and reads the result back. A pair whose element is not trimmed by its trimming element fails without changing
+    anything; when Archicad fails to remove or trim again, the whole call is undone.
+    """
+    return conn_header.core.post_tapir_command(
+        command="RemoveElementTrimDirection",
+        parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
+
+
+register_tool_for_dispatch(
+    remove_element_trim_direction,
+    name="solid_ops_remove_element_trim_direction",
+    title="RemoveElementTrimDirection",
+    description=(
+        "Removes one direction of a trim: the trim of an element by a roof or shell, keeping the other direction when "
+        "the two trim each other (two roofs or shells). The Archicad API can only remove both directions at once, so "
+        "the command reads the other direction and its trim type, removes the trim and trims the other direction "
+        "again, in one undo step, and reads the result back. A pair whose element is not trimmed by its trimming "
+        "element fails without changing anything; when Archicad fails to remove or trim again, the whole call is "
+        "undone."
+    ),
+    params_model=RemoveElementTrimDirectionParameters,
 )
 
 
