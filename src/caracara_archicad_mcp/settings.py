@@ -1,4 +1,4 @@
-"""The user's settings: read-only mode, images and the commands that close the project.
+"""The user's settings: read-only mode, images, the commands that close the project, and menu actions.
 
 server.py sets each one from its command-line option. Until it does (in tests, or when another
 program imports the package) each falls back to its CARACARA_MCP_ environment variable, or the
@@ -12,6 +12,7 @@ import os
 _read_only: bool | None = None
 _images_allowed: bool | None = None
 _session_commands_allowed: bool | None = None
+_menu_actions_allowed: bool | None = None
 
 
 def env(name: str, default: str | None = None) -> str | None:
@@ -53,3 +54,13 @@ def set_session_commands_allowed(allowed: bool | None) -> None:
 
 def session_commands_allowed() -> bool:
     return env_flag("ALLOW_SESSION_COMMANDS") if _session_commands_allowed is None else _session_commands_allowed
+
+
+def set_menu_actions_allowed(allowed: bool | None) -> None:
+    """Allow or forbid running Archicad menu commands (None falls back to the environment)."""
+    global _menu_actions_allowed
+    _menu_actions_allowed = allowed
+
+
+def menu_actions_allowed() -> bool:
+    return env_flag("ALLOW_MENU_ACTIONS") if _menu_actions_allowed is None else _menu_actions_allowed

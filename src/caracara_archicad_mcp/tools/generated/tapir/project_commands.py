@@ -13,6 +13,7 @@ from multiconn_archicad.models.tapir.commands import (
     DeleteHotlinkNodesParameters,
     DeleteProjectInfoFieldsParameters,
     DeleteProjectInfoGroupsParameters,
+    DeleteStoryParameters,
     FindDimensionStandardParameters,
     GetAutoTextKeysParameters,
     GetAutoTextNameParameters,
@@ -21,17 +22,25 @@ from multiconn_archicad.models.tapir.commands import (
     GetHotlinkOwnersOfElementsParameters,
     GetHotlinkProxyElementTableParameters,
     GetHotlinkSourceStatusParameters,
+    GetHotlinksParameters,
     GetLast3DDefaultLevelsParameters,
     GetNoteAutoTextKeywordsParameters,
     GetNoteAutotextsParameters,
     GetProjectPreferencesParameters,
+    InsertStoryParameters,
+    InterpretAutoTextsParameters,
+    MergeFileParameters,
+    ModifyStoryParameters,
+    MoveProjectInfoFieldsParameters,
     MoveProjectInfoGroupsParameters,
     NewProjectParameters,
     OpenProjectParameters,
     PhotoRenderParameters,
     PrintViewParameters,
     RebuildViewParameters,
+    RenameProjectInfoFieldsParameters,
     RenameProjectInfoGroupsParameters,
+    ResolveNamesParameters,
     SaveAsModuleFileParameters,
     SaveCurrentWindowAsImageParameters,
     SaveProjectAsArchiveParameters,
@@ -54,7 +63,8 @@ from caracara_archicad_mcp.tools.tool_registry import register_tool_for_dispatch
 def break_hotlink_nodes(conn_header: ConnHeader, params: BreakHotlinkNodesParameters) -> dict:
     """
     Breaks hotlink nodes, as the Hotlink Manager's Break Hotlink does: the elements of each node's placed instances stay
-    in the project as ordinary elements, no longer tied to the source file.
+    in the project as ordinary elements, no longer tied to the source file. Archicad keeps the node afterwards with no
+    placed instance (GetHotlinks lists it); a node that had no placed instance to break is reported as an error.
     """
     return conn_header.core.post_tapir_command(
         command="BreakHotlinkNodes", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -67,7 +77,9 @@ register_tool_for_dispatch(
     title="BreakHotlinkNodes",
     description=(
         "Breaks hotlink nodes, as the Hotlink Manager's Break Hotlink does: the elements of each node's placed "
-        "instances stay in the project as ordinary elements, no longer tied to the source file."
+        "instances stay in the project as ordinary elements, no longer tied to the source file. Archicad keeps the "
+        "node afterwards with no placed instance (GetHotlinks lists it); a node that had no placed instance to break "
+        "is reported as an error."
     ),
     params_model=BreakHotlinkNodesParameters,
 )
@@ -75,7 +87,8 @@ register_tool_for_dispatch(
 
 def calculate_sun_position(conn_header: ConnHeader, params: CalculateSunPositionParameters) -> dict:
     """
-    Calculates the sun position (azimuth and altitude in degrees) for a date and time, at the project location unless
+    Calculates the sun position (azimuth and altitude in degrees; the azimuth counted counterclockwise, not clockwise
+    like a compass bearing, and turned by the location's north) for a date and time, at the project location unless
     another one is given, without changing the project.
     """
     return conn_header.core.post_tapir_command(
@@ -88,8 +101,9 @@ register_tool_for_dispatch(
     name="project_calculate_sun_position",
     title="CalculateSunPosition",
     description=(
-        "Calculates the sun position (azimuth and altitude in degrees) for a date and time, at the project location "
-        "unless another one is given, without changing the project."
+        "Calculates the sun position (azimuth and altitude in degrees; the azimuth counted counterclockwise, not "
+        "clockwise like a compass bearing, and turned by the location's north) for a date and time, at the project "
+        "location unless another one is given, without changing the project."
     ),
     params_model=CalculateSunPositionParameters,
 )
@@ -140,7 +154,10 @@ register_tool_for_dispatch(
 
 
 def close_project(conn_header: ConnHeader) -> dict:
-    """Closes the currently opened project."""
+    """
+    Closes the currently opened project. Fails, instead of answering success, when Archicad leaves the project open, as
+    it does with its last open project.
+    """
     return conn_header.core.post_tapir_command(command="CloseProject", parameters={})
 
 
@@ -148,7 +165,10 @@ register_tool_for_dispatch(
     close_project,
     name="project_close_project",
     title="CloseProject",
-    description="Closes the currently opened project.",
+    description=(
+        "Closes the currently opened project. Fails, instead of answering success, when Archicad leaves the project "
+        "open, as it does with its last open project."
+    ),
     params_model=None,
 )
 
@@ -217,7 +237,10 @@ register_tool_for_dispatch(
 
 
 def create_project_info_fields(conn_header: ConnHeader, params: CreateProjectInfoFieldsParameters) -> dict:
-    """Creates one or more custom project info fields."""
+    """
+    Creates one or more custom project info fields. From Archicad 30 the Project Info group of each field can be given;
+    without it the field goes to the first group.
+    """
     return conn_header.core.post_tapir_command(
         command="CreateProjectInfoFields", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -227,7 +250,10 @@ register_tool_for_dispatch(
     create_project_info_fields,
     name="project_create_project_info_fields",
     title="CreateProjectInfoFields",
-    description="Creates one or more custom project info fields.",
+    description=(
+        "Creates one or more custom project info fields. From Archicad 30 the Project Info group of each field can be "
+        "given; without it the field goes to the first group."
+    ),
     params_model=CreateProjectInfoFieldsParameters,
 )
 
@@ -251,7 +277,11 @@ register_tool_for_dispatch(
 
 
 def delete_hotlink_nodes(conn_header: ConnHeader, params: DeleteHotlinkNodesParameters) -> dict:
-    """Deletes hotlink nodes together with their placed instances, as the Hotlink Manager's Delete does."""
+    """
+    Deletes the placed instances of hotlink nodes with their elements, as the Hotlink Manager's Delete does. Archicad
+    keeps the node itself afterwards with no placed instance (GetHotlinks lists it), so each item is an error that says
+    so; a node that had no placed instance to delete is reported as an error too.
+    """
     return conn_header.core.post_tapir_command(
         command="DeleteHotlinkNodes", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -261,13 +291,20 @@ register_tool_for_dispatch(
     delete_hotlink_nodes,
     name="project_delete_hotlink_nodes",
     title="DeleteHotlinkNodes",
-    description="Deletes hotlink nodes together with their placed instances, as the Hotlink Manager's Delete does.",
+    description=(
+        "Deletes the placed instances of hotlink nodes with their elements, as the Hotlink Manager's Delete does. "
+        "Archicad keeps the node itself afterwards with no placed instance (GetHotlinks lists it), so each item is an "
+        "error that says so; a node that had no placed instance to delete is reported as an error too."
+    ),
     params_model=DeleteHotlinkNodesParameters,
 )
 
 
 def delete_project_info_fields(conn_header: ConnHeader, params: DeleteProjectInfoFieldsParameters) -> dict:
-    """Deletes one or more custom project info fields. Hardcoded fields cannot be deleted."""
+    """
+    Deletes one or more custom project info fields, by their autotext keys or, from Archicad 30, by the ids of the
+    fields of the Project Info groups. Hardcoded fields cannot be deleted.
+    """
     return conn_header.core.post_tapir_command(
         command="DeleteProjectInfoFields", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -277,7 +314,10 @@ register_tool_for_dispatch(
     delete_project_info_fields,
     name="project_delete_project_info_fields",
     title="DeleteProjectInfoFields",
-    description="Deletes one or more custom project info fields. Hardcoded fields cannot be deleted.",
+    description=(
+        "Deletes one or more custom project info fields, by their autotext keys or, from Archicad 30, by the ids of "
+        "the fields of the Project Info groups. Hardcoded fields cannot be deleted."
+    ),
     params_model=DeleteProjectInfoFieldsParameters,
 )
 
@@ -304,6 +344,32 @@ register_tool_for_dispatch(
 )
 
 
+def delete_story(conn_header: ConnHeader, params: DeleteStoryParameters) -> dict:
+    """
+    Deletes one story. Archicad deletes every element whose home story it is together with it, so a story that is the
+    home story of any element is only deleted with deleteElements: true; otherwise it fails and gives the number of
+    those elements. dryRun reports, without changing anything, whether the story would be deleted and how many elements
+    with it.
+    """
+    return conn_header.core.post_tapir_command(
+        command="DeleteStory", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    delete_story,
+    name="project_delete_story",
+    title="DeleteStory",
+    description=(
+        "Deletes one story. Archicad deletes every element whose home story it is together with it, so a story that is "
+        "the home story of any element is only deleted with deleteElements: true; otherwise it fails and gives the "
+        "number of those elements. dryRun reports, without changing anything, whether the story would be deleted and "
+        "how many elements with it."
+    ),
+    params_model=DeleteStoryParameters,
+)
+
+
 def find_dimension_standard(conn_header: ConnHeader, params: FindDimensionStandardParameters) -> dict:
     """
     Finds a dimension standard (Options > Project Preferences > Dimensions) by its name and returns its index, name and
@@ -323,6 +389,31 @@ register_tool_for_dispatch(
         "name and guid. Available from Archicad 27."
     ),
     params_model=FindDimensionStandardParameters,
+)
+
+
+def get_all_auto_text_keys(conn_header: ConnHeader) -> dict:
+    """
+    Retrieves the autotext keys Archicad resolves without a context (Project Info, date and similar autotexts), each
+    with its current value. It is not a complete list: it leaves out the property-based keys (PROPERTY-...) and the
+    autotexts that need a layout, drawing or revision context (e.g. MASTERLAYOUTNAME, CURRENTISSUEID). GetAutoTextKeys
+    lists every key with its name; InterpretAutoTexts resolves any key, optionally for an element.
+    """
+    return conn_header.core.post_tapir_command(command="GetAllAutoTextKeys", parameters={})
+
+
+register_tool_for_dispatch(
+    get_all_auto_text_keys,
+    name="project_get_all_auto_text_keys",
+    title="GetAllAutoTextKeys",
+    description=(
+        "Retrieves the autotext keys Archicad resolves without a context (Project Info, date and similar autotexts), "
+        "each with its current value. It is not a complete list: it leaves out the property-based keys (PROPERTY-...) "
+        "and the autotexts that need a layout, drawing or revision context (e.g. MASTERLAYOUTNAME, CURRENTISSUEID). "
+        "GetAutoTextKeys lists every key with its name; InterpretAutoTexts resolves any key, optionally for an "
+        "element."
+    ),
+    params_model=None,
 )
 
 
@@ -406,6 +497,28 @@ register_tool_for_dispatch(
 )
 
 
+def get_coordinate_origins(conn_header: ConnHeader) -> dict:
+    """
+    Gets the offset of the virtual coordinate system origin from the world origin, and the user origin of the current
+    database. Use it to tell which origin the coordinates of different sources (elements, views, survey point) are
+    relative to.
+    """
+    return conn_header.core.post_tapir_command(command="GetCoordinateOrigins", parameters={})
+
+
+register_tool_for_dispatch(
+    get_coordinate_origins,
+    name="project_get_coordinate_origins",
+    title="GetCoordinateOrigins",
+    description=(
+        "Gets the offset of the virtual coordinate system origin from the world origin, and the user origin of the "
+        "current database. Use it to tell which origin the coordinates of different sources (elements, views, survey "
+        "point) are relative to."
+    ),
+    params_model=None,
+)
+
+
 def get_current_view_image(conn_header: ConnHeader, params: GetCurrentViewImageParameters) -> dict:
     """
     Returns what the 3D window, or the PhotoRendering window, shows as a base64 encoded png or jpg image with its size
@@ -456,7 +569,8 @@ register_tool_for_dispatch(
 def get_export_tolerance(conn_header: ConnHeader) -> dict:
     """
     Gets the export tolerance: the largest distance allowed between an arc and the straight segments that replace it
-    when curves are segmented for export.
+    when curves are segmented for export. Archicad only provides this value while an export is in progress, so outside
+    an export the command returns an error saying so.
     """
     return conn_header.core.post_tapir_command(command="GetExportTolerance", parameters={})
 
@@ -467,7 +581,8 @@ register_tool_for_dispatch(
     title="GetExportTolerance",
     description=(
         "Gets the export tolerance: the largest distance allowed between an arc and the straight segments that replace "
-        "it when curves are segmented for export."
+        "it when curves are segmented for export. Archicad only provides this value while an export is in progress, so "
+        "outside an export the command returns an error saying so."
     ),
     params_model=None,
 )
@@ -545,8 +660,8 @@ register_tool_for_dispatch(
 
 def get_hotlink_source_status(conn_header: ConnHeader, params: GetHotlinkSourceStatusParameters) -> dict:
     """
-    Tells for each hotlink source file whether it is available, missing, not accessible, incompatible or offline.
-    Available from Archicad 27.
+    Tells for each source file of a hotlink of the project (the locations GetHotlinks returns) whether it is available,
+    missing, not accessible, incompatible or offline; any other path gets an error item. Available from Archicad 27.
     """
     return conn_header.core.post_tapir_command(
         command="GetHotlinkSourceStatus", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -558,22 +673,27 @@ register_tool_for_dispatch(
     name="project_get_hotlink_source_status",
     title="GetHotlinkSourceStatus",
     description=(
-        "Tells for each hotlink source file whether it is available, missing, not accessible, incompatible or offline. "
-        "Available from Archicad 27."
+        "Tells for each source file of a hotlink of the project (the locations GetHotlinks returns) whether it is "
+        "available, missing, not accessible, incompatible or offline; any other path gets an error item. Available "
+        "from Archicad 27."
     ),
     params_model=GetHotlinkSourceStatusParameters,
 )
 
 
-def get_hotlinks(conn_header: ConnHeader) -> dict:
+def get_hotlinks(conn_header: ConnHeader, params: GetHotlinksParameters) -> dict:
     """
     Gets the file system locations (path) of the hotlink modules and the instance elements placed from each node. The
-    hotlinks can have tree hierarchy in the project.
+    hotlinks can have tree hierarchy in the project. Nodes with no placed instance are listed too, with no instances
+    (Archicad 26 and later): those created and not placed yet, and those whose instances were deleted, broken or merged,
+    which Archicad keeps.
 
     This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
     and page_token set to that token to get the next page of results.
     """
-    return conn_header.core.post_tapir_command(command="GetHotlinks", parameters={})
+    return conn_header.core.post_tapir_command(
+        command="GetHotlinks", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
 
 
 register_tool_for_dispatch(
@@ -582,9 +702,11 @@ register_tool_for_dispatch(
     title="GetHotlinks",
     description=(
         "Gets the file system locations (path) of the hotlink modules and the instance elements placed from each node. "
-        "The hotlinks can have tree hierarchy in the project."
+        "The hotlinks can have tree hierarchy in the project. Nodes with no placed instance are listed too, with no "
+        "instances (Archicad 26 and later): those created and not placed yet, and those whose instances were deleted, "
+        "broken or merged, which Archicad keeps."
     ),
-    params_model=None,
+    params_model=GetHotlinksParameters,
     pagination_field="hotlinks",
 )
 
@@ -630,8 +752,8 @@ register_tool_for_dispatch(
 def get_note_autotexts(conn_header: ConnHeader, params: GetNoteAutotextsParameters) -> dict:
     """
     Retrieves the autotexts available in the notes of an element type (e.g. a Dimension), each with the element types it
-    is available for. The autotexts are identified by the numeric value of their API_NoteAutotextID. Needs Archicad 26
-    or later.
+    is available for. The autotexts are identified by the numeric value of their API_NoteAutotextID. For a Dimension,
+    the optional dimensionAppearance (Linear by default) chooses the dimension type. Needs Archicad 26 or later.
     """
     return conn_header.core.post_tapir_command(
         command="GetNoteAutotexts", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -644,8 +766,9 @@ register_tool_for_dispatch(
     title="GetNoteAutotexts",
     description=(
         "Retrieves the autotexts available in the notes of an element type (e.g. a Dimension), each with the element "
-        "types it is available for. The autotexts are identified by the numeric value of their API_NoteAutotextID. "
-        "Needs Archicad 26 or later."
+        "types it is available for. The autotexts are identified by the numeric value of their API_NoteAutotextID. For "
+        "a Dimension, the optional dimensionAppearance (Linear by default) chooses the dimension type. Needs Archicad "
+        "26 or later."
     ),
     params_model=GetNoteAutotextsParameters,
 )
@@ -724,7 +847,9 @@ register_tool_for_dispatch(
 def get_project_preferences(conn_header: ConnHeader, params: GetProjectPreferencesParameters) -> dict:
     """
     Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the
-    calculation units and the zones. Further pages may follow.
+    calculation units, the calculation rules (conditional element rules and insulation and air fills), the zones, the
+    reference levels, the legacy settings, the layouts settings and the data safety settings (the temporary folder), the
+    Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment.
     """
     return conn_header.core.post_tapir_command(
         command="GetProjectPreferences", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -737,7 +862,9 @@ register_tool_for_dispatch(
     title="GetProjectPreferences",
     description=(
         "Gets pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the "
-        "calculation units and the zones. Further pages may follow."
+        "calculation units, the calculation rules (conditional element rules and insulation and air fills), the zones, "
+        "the reference levels, the legacy settings, the layouts settings and the data safety settings (the temporary "
+        "folder), the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment."
     ),
     params_model=GetProjectPreferencesParameters,
 )
@@ -745,8 +872,8 @@ register_tool_for_dispatch(
 
 def get_rendering_scenes(conn_header: ConnHeader) -> dict:
     """
-    Gets the names of the rendering scenes of the project, as the Scene list of the PhotoRendering Settings palette
-    shows them.
+    Gets the names of the rendering scenes of the project (the Scene list of the PhotoRendering Settings palette), the
+    most recently used first, and the name of the current scene.
     """
     return conn_header.core.post_tapir_command(command="GetRenderingScenes", parameters={})
 
@@ -756,8 +883,8 @@ register_tool_for_dispatch(
     name="project_get_rendering_scenes",
     title="GetRenderingScenes",
     description=(
-        "Gets the names of the rendering scenes of the project, as the Scene list of the PhotoRendering Settings "
-        "palette shows them."
+        "Gets the names of the rendering scenes of the project (the Scene list of the PhotoRendering Settings "
+        "palette), the most recently used first, and the name of the current scene."
     ),
     params_model=None,
 )
@@ -843,6 +970,135 @@ register_tool_for_dispatch(
 )
 
 
+def insert_story(conn_header: ConnHeader, params: InsertStoryParameters) -> dict:
+    """
+    Inserts one new story directly above or below an existing story, with its name, height and level line display, and
+    returns the new story as GetStories reports it. Other stories are never deleted; their indices and levels can change
+    with the insertion as in Archicad's Story Settings dialog, so read them again with GetStories.
+    """
+    return conn_header.core.post_tapir_command(
+        command="InsertStory", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    insert_story,
+    name="project_insert_story",
+    title="InsertStory",
+    description=(
+        "Inserts one new story directly above or below an existing story, with its name, height and level line "
+        "display, and returns the new story as GetStories reports it. Other stories are never deleted; their indices "
+        "and levels can change with the insertion as in Archicad's Story Settings dialog, so read them again with "
+        "GetStories."
+    ),
+    params_model=InsertStoryParameters,
+)
+
+
+def interpret_auto_texts(conn_header: ConnHeader, params: InterpretAutoTextsParameters) -> dict:
+    """
+    Resolves one or more autotexts (e.g. '<LAYOUTID>') to their values, optionally in the context of an element, so a
+    key can be tested before it is written into a Text or Label.
+    """
+    return conn_header.core.post_tapir_command(
+        command="InterpretAutoTexts", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    interpret_auto_texts,
+    name="project_interpret_auto_texts",
+    title="InterpretAutoTexts",
+    description=(
+        "Resolves one or more autotexts (e.g. '<LAYOUTID>') to their values, optionally in the context of an element, "
+        "so a key can be tested before it is written into a Text or Label."
+    ),
+    params_model=InterpretAutoTextsParameters,
+)
+
+
+def merge_file(conn_header: ConnHeader, params: MergeFileParameters) -> dict:
+    """
+    Merges an Archicad project or module file into the model, as File > Interoperability > Merge does, at an origin,
+    rotation and mirroring, each story of the file on the story with the same index (or from floorIndex on). The
+    Archicad API has no merge, so the file is placed as a hotlink and the hotlink is broken, in one undo step, and the
+    elements that are new afterwards are returned; Archicad leaves them grouped together. A file the project already
+    hotlinks is refused, because breaking would break that hotlink too; a node of the file with no placed instance is
+    used for the merge instead. Archicad keeps the file's node afterwards with no placed instance (GetHotlinks lists
+    it), and a later merge of the file uses it again.
+    """
+    return conn_header.core.post_tapir_command(
+        command="MergeFile", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    merge_file,
+    name="project_merge_file",
+    title="MergeFile",
+    description=(
+        "Merges an Archicad project or module file into the model, as File > Interoperability > Merge does, at an "
+        "origin, rotation and mirroring, each story of the file on the story with the same index (or from floorIndex "
+        "on). The Archicad API has no merge, so the file is placed as a hotlink and the hotlink is broken, in one undo "
+        "step, and the elements that are new afterwards are returned; Archicad leaves them grouped together. A file "
+        "the project already hotlinks is refused, because breaking would break that hotlink too; a node of the file "
+        "with no placed instance is used for the merge instead. Archicad keeps the file's node afterwards with no "
+        "placed instance (GetHotlinks lists it), and a later merge of the file uses it again."
+    ),
+    params_model=MergeFileParameters,
+)
+
+
+def modify_story(conn_header: ConnHeader, params: ModifyStoryParameters) -> dict:
+    """
+    Changes the name, level, height or level line display of one story, and returns the story as GetStories reports it.
+    It never adds or deletes a story. level moves only this story; height moves every story above with the top of this
+    one, as in Archicad's Story Settings dialog. The elements of a moved story move with it. It works from any window:
+    Archicad changes stories only in the floor plan, so the floor plan is brought to the front for the change and the
+    window that was in front is put back afterwards.
+    """
+    return conn_header.core.post_tapir_command(
+        command="ModifyStory", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    modify_story,
+    name="project_modify_story",
+    title="ModifyStory",
+    description=(
+        "Changes the name, level, height or level line display of one story, and returns the story as GetStories "
+        "reports it. It never adds or deletes a story. level moves only this story; height moves every story above "
+        "with the top of this one, as in Archicad's Story Settings dialog. The elements of a moved story move with it. "
+        "It works from any window: Archicad changes stories only in the floor plan, so the floor plan is brought to "
+        "the front for the change and the window that was in front is put back afterwards."
+    ),
+    params_model=ModifyStoryParameters,
+)
+
+
+def move_project_info_fields(conn_header: ConnHeader, params: MoveProjectInfoFieldsParameters) -> dict:
+    """
+    Moves fields of the Project Info groups to a group, before another field of it or to its end. A subfield of a
+    calculated field moves with its parent field. Available from Archicad 30.
+    """
+    return conn_header.core.post_tapir_command(
+        command="MoveProjectInfoFields", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    move_project_info_fields,
+    name="project_move_project_info_fields",
+    title="MoveProjectInfoFields",
+    description=(
+        "Moves fields of the Project Info groups to a group, before another field of it or to its end. A subfield of a "
+        "calculated field moves with its parent field. Available from Archicad 30."
+    ),
+    params_model=MoveProjectInfoFieldsParameters,
+)
+
+
 def move_project_info_groups(conn_header: ConnHeader, params: MoveProjectInfoGroupsParameters) -> dict:
     """
     Moves Project Info groups before another group, or to the end of the group list when no other group is given.
@@ -890,7 +1146,10 @@ register_tool_for_dispatch(
 
 
 def open_project(conn_header: ConnHeader, params: OpenProjectParameters) -> dict:
-    """Opens the given project."""
+    """
+    Opens the given project. The unsaved changes of the open project are discarded without asking: Archicad has no query
+    for them, so call SaveProject first when they must be kept.
+    """
     return conn_header.core.post_tapir_command(
         command="OpenProject", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -900,7 +1159,10 @@ register_tool_for_dispatch(
     open_project,
     name="project_open_project",
     title="OpenProject",
-    description="Opens the given project.",
+    description=(
+        "Opens the given project. The unsaved changes of the open project are discarded without asking: Archicad has "
+        "no query for them, so call SaveProject first when they must be kept."
+    ),
     params_model=OpenProjectParameters,
 )
 
@@ -908,8 +1170,10 @@ register_tool_for_dispatch(
 def photo_render(conn_header: ConnHeader, params: PhotoRenderParameters) -> dict:
     """
     Renders the 3D model with the current rendering scene, or with the given one, as Document > Creative Imaging >
-    PhotoRender Projection does, and saves the image to a file (png, jpg, bmp, tiff or gif). The image size and quality
-    come from the scene.
+    PhotoRender Projection does, and saves the image to a file (png, jpg, bmp, tiff or gif). The image size, resolution
+    and quality come from the scene; a width, height or resolution given here is used for this render only, the scene is
+    not changed. With overwrite false it refuses to replace an existing file; a folder that does not exist is refused
+    before rendering.
     """
     return conn_header.core.post_tapir_command(
         command="PhotoRender", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -922,8 +1186,10 @@ register_tool_for_dispatch(
     title="PhotoRender",
     description=(
         "Renders the 3D model with the current rendering scene, or with the given one, as Document > Creative Imaging "
-        "> PhotoRender Projection does, and saves the image to a file (png, jpg, bmp, tiff or gif). The image size and "
-        "quality come from the scene."
+        "> PhotoRender Projection does, and saves the image to a file (png, jpg, bmp, tiff or gif). The image size, "
+        "resolution and quality come from the scene; a width, height or resolution given here is used for this render "
+        "only, the scene is not changed. With overwrite false it refuses to replace an existing file; a folder that "
+        "does not exist is refused before rendering."
     ),
     params_model=PhotoRenderParameters,
 )
@@ -961,6 +1227,28 @@ register_tool_for_dispatch(
 )
 
 
+def rename_project_info_fields(conn_header: ConnHeader, params: RenameProjectInfoFieldsParameters) -> dict:
+    """
+    Renames custom fields of the Project Info groups. Fixed (built-in) fields cannot be renamed. Available from Archicad
+    30.
+    """
+    return conn_header.core.post_tapir_command(
+        command="RenameProjectInfoFields", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    rename_project_info_fields,
+    name="project_rename_project_info_fields",
+    title="RenameProjectInfoFields",
+    description=(
+        "Renames custom fields of the Project Info groups. Fixed (built-in) fields cannot be renamed. Available from "
+        "Archicad 30."
+    ),
+    params_model=RenameProjectInfoFieldsParameters,
+)
+
+
 def rename_project_info_groups(conn_header: ConnHeader, params: RenameProjectInfoGroupsParameters) -> dict:
     """Renames Project Info groups. Available from Archicad 30."""
     return conn_header.core.post_tapir_command(
@@ -977,8 +1265,52 @@ register_tool_for_dispatch(
 )
 
 
+def resolve_names(conn_header: ConnHeader, params: ResolveNamesParameters) -> dict:
+    """
+    Looks up words or phrases (for example from a user's question) among the names of the open project before they are
+    passed to other commands: stories, layers, layer combinations, building materials, composites, profiles, surfaces,
+    fills, lines, zone categories, element types (by API name and, from Archicad 27, by the name the Archicad interface
+    shows), properties (by name, and by group and name together) and classifications (systems by name and version, items
+    of every system by name and ID). For each name it returns 'found' with the items named exactly so, 'closeMatches'
+    with the nearest names, best first (ranked by differences in case, accents, spacing and separators, shared words,
+    one name containing the other and a few differing characters), or 'notFound' when nothing in the project is close,
+    meaning the project has no such item and it must not be guessed. Each match carries what the other commands take:
+    the story index, the attribute id and index, the elementType, the propertyId (with the property's group, value type
+    and the classification items a custom property is available for), or the classificationSystemId and
+    classificationItemId. Matching is lexical and deterministic. Read only.
+    """
+    return conn_header.core.post_tapir_command(
+        command="ResolveNames", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
+
+
+register_tool_for_dispatch(
+    resolve_names,
+    name="project_resolve_names",
+    title="ResolveNames",
+    description=(
+        "Looks up words or phrases (for example from a user's question) among the names of the open project before "
+        "they are passed to other commands: stories, layers, layer combinations, building materials, composites, "
+        "profiles, surfaces, fills, lines, zone categories, element types (by API name and, from Archicad 27, by the "
+        "name the Archicad interface shows), properties (by name, and by group and name together) and classifications "
+        "(systems by name and version, items of every system by name and ID). For each name it returns 'found' with "
+        "the items named exactly so, 'closeMatches' with the nearest names, best first (ranked by differences in case, "
+        "accents, spacing and separators, shared words, one name containing the other and a few differing characters), "
+        "or 'notFound' when nothing in the project is close, meaning the project has no such item and it must not be "
+        "guessed. Each match carries what the other commands take: the story index, the attribute id and index, the "
+        "elementType, the propertyId (with the property's group, value type and the classification items a custom "
+        "property is available for), or the classificationSystemId and classificationItemId. Matching is lexical and "
+        "deterministic. Read only."
+    ),
+    params_model=ResolveNamesParameters,
+)
+
+
 def save_as_module_file(conn_header: ConnHeader, params: SaveAsModuleFileParameters) -> dict:
-    """Saves the given elements, or the current selection, as a hotlink module (.mod) file."""
+    """
+    Saves the given elements, or the current selection, as a hotlink module (.mod) file. With overwrite false it refuses
+    to replace an existing file.
+    """
     return conn_header.core.post_tapir_command(
         command="SaveAsModuleFile", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -988,7 +1320,10 @@ register_tool_for_dispatch(
     save_as_module_file,
     name="project_save_as_module_file",
     title="SaveAsModuleFile",
-    description="Saves the given elements, or the current selection, as a hotlink module (.mod) file.",
+    description=(
+        "Saves the given elements, or the current selection, as a hotlink module (.mod) file. With overwrite false it "
+        "refuses to replace an existing file."
+    ),
     params_model=SaveAsModuleFileParameters,
 )
 
@@ -996,7 +1331,8 @@ register_tool_for_dispatch(
 def save_current_window_as_image(conn_header: ConnHeader, params: SaveCurrentWindowAsImageParameters) -> dict:
     """
     Saves what the current window shows as an image file (png, jpg, bmp, tiff or gif), as File > Save as does with a
-    picture format. Master layout windows are not supported: save a layout that uses the master layout instead.
+    picture format. Master layout windows are not supported: save a layout that uses the master layout instead. With
+    overwrite false it refuses to replace an existing file.
     """
     return conn_header.core.post_tapir_command(
         command="SaveCurrentWindowAsImage", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1010,14 +1346,17 @@ register_tool_for_dispatch(
     description=(
         "Saves what the current window shows as an image file (png, jpg, bmp, tiff or gif), as File > Save as does "
         "with a picture format. Master layout windows are not supported: save a layout that uses the master layout "
-        "instead."
+        "instead. With overwrite false it refuses to replace an existing file."
     ),
     params_model=SaveCurrentWindowAsImageParameters,
 )
 
 
 def save_project(conn_header: ConnHeader, params: SaveProjectParameters) -> dict:
-    """Saves the currently opened project."""
+    """
+    Saves the currently opened project, in place or to a given path. With overwrite false it refuses to replace an
+    existing file at the path.
+    """
     return conn_header.core.post_tapir_command(
         command="SaveProject", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1027,13 +1366,19 @@ register_tool_for_dispatch(
     save_project,
     name="project_save_project",
     title="SaveProject",
-    description="Saves the currently opened project.",
+    description=(
+        "Saves the currently opened project, in place or to a given path. With overwrite false it refuses to replace "
+        "an existing file at the path."
+    ),
     params_model=SaveProjectParameters,
 )
 
 
 def save_project_as_archive(conn_header: ConnHeader, params: SaveProjectAsArchiveParameters) -> dict:
-    """Saves the open project as an archive (.pla) file, with the library parts it uses inside."""
+    """
+    Saves the open project as an archive (.pla) file, with the library parts it uses inside. With overwrite false it
+    refuses to replace an existing file.
+    """
     return conn_header.core.post_tapir_command(
         command="SaveProjectAsArchive", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1043,7 +1388,10 @@ register_tool_for_dispatch(
     save_project_as_archive,
     name="project_save_project_as_archive",
     title="SaveProjectAsArchive",
-    description="Saves the open project as an archive (.pla) file, with the library parts it uses inside.",
+    description=(
+        "Saves the open project as an archive (.pla) file, with the library parts it uses inside. With overwrite false "
+        "it refuses to replace an existing file."
+    ),
     params_model=SaveProjectAsArchiveParameters,
 )
 
@@ -1128,9 +1476,9 @@ register_tool_for_dispatch(
 
 def set_place_settings(conn_header: ConnHeader, params: SetPlaceSettingsParameters) -> dict:
     """
-    Changes the place settings of the project: location (longitude, latitude, altitude, north), date, time, summer time
-    and time zone. Only the given fields change. Returns the settings read back, with the sun position Archicad
-    calculated for them. Available from Archicad 27.
+    Changes the place settings of the project: location (longitude and latitude in degrees, altitude in meters, north in
+    radians), date, time, summer time and time zone. Only the given fields change. Returns the settings read back, with
+    the sun position Archicad calculated for them. Available from Archicad 27.
     """
     return conn_header.core.post_tapir_command(
         command="SetPlaceSettings", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1142,9 +1490,9 @@ register_tool_for_dispatch(
     name="project_set_place_settings",
     title="SetPlaceSettings",
     description=(
-        "Changes the place settings of the project: location (longitude, latitude, altitude, north), date, time, "
-        "summer time and time zone. Only the given fields change. Returns the settings read back, with the sun "
-        "position Archicad calculated for them. Available from Archicad 27."
+        "Changes the place settings of the project: location (longitude and latitude in degrees, altitude in meters, "
+        "north in radians), date, time, summer time and time zone. Only the given fields change. Returns the settings "
+        "read back, with the sun position Archicad calculated for them. Available from Archicad 27."
     ),
     params_model=SetPlaceSettingsParameters,
 )
@@ -1169,7 +1517,9 @@ register_tool_for_dispatch(
 def set_project_notes(conn_header: ConnHeader, params: SetProjectNotesParameters) -> dict:
     """
     Changes the Project Notes of the project (File > Info > Project Notes). Only the given fields are changed; texts
-    longer than the field Archicad stores are truncated.
+    longer than the field Archicad stores are truncated. architect and draftsmen are full names that Archicad keeps as
+    name parts: a new name is stored in the given name with the other parts cleared, and the parts of a name that is not
+    given or not changed are kept.
     """
     return conn_header.core.post_tapir_command(
         command="SetProjectNotes", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1182,7 +1532,9 @@ register_tool_for_dispatch(
     title="SetProjectNotes",
     description=(
         "Changes the Project Notes of the project (File > Info > Project Notes). Only the given fields are changed; "
-        "texts longer than the field Archicad stores are truncated."
+        "texts longer than the field Archicad stores are truncated. architect and draftsmen are full names that "
+        "Archicad keeps as name parts: a new name is stored in the given name with the other parts cleared, and the "
+        "parts of a name that is not given or not changed are kept."
     ),
     params_model=SetProjectNotesParameters,
 )
@@ -1191,9 +1543,11 @@ register_tool_for_dispatch(
 def set_project_preferences(conn_header: ConnHeader, params: SetProjectPreferencesParameters) -> dict:
     """
     Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, the
-    calculation units and the zones. Only the given fields change, the rest of each page keeps its value. In Teamwork
-    the PreferencesDialog lockable object set has to be reserved first (ReserveLockableObjectSet). Available from
-    Archicad 27.
+    calculation units, the calculation rules, the zones, the reference levels, the legacy settings and the layouts
+    settings, the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work Environment. The data
+    safety page is read only. Only the given fields change, the rest of each page keeps its value. In Teamwork the
+    PreferencesDialog lockable object set has to be reserved first (ReserveLockableObjectSet). Available from Archicad
+    27.
     """
     return conn_header.core.post_tapir_command(
         command="SetProjectPreferences", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -1206,16 +1560,23 @@ register_tool_for_dispatch(
     title="SetProjectPreferences",
     description=(
         "Changes pages of the project preferences (Options > Project Preferences): the working units, the dimensions, "
-        "the calculation units and the zones. Only the given fields change, the rest of each page keeps its value. In "
-        "Teamwork the PreferencesDialog lockable object set has to be reserved first (ReserveLockableObjectSet). "
-        "Available from Archicad 27."
+        "the calculation units, the calculation rules, the zones, the reference levels, the legacy settings and the "
+        "layouts settings, the Floor Plan Cut Plane Settings, and the Imaging and Calculation page of the Work "
+        "Environment. The data safety page is read only. Only the given fields change, the rest of each page keeps its "
+        "value. In Teamwork the PreferencesDialog lockable object set has to be reserved first "
+        "(ReserveLockableObjectSet). Available from Archicad 27."
     ),
     params_model=SetProjectPreferencesParameters,
 )
 
 
 def set_stories(conn_header: ConnHeader, params: SetStoriesParameters) -> dict:
-    """Sets the story sructure of the currently loaded project."""
+    """
+    Sets the story structure of the currently loaded project to the given list of stories. Existing stories outside the
+    list are deleted, and Archicad deletes every element whose home story they are with them; dryRun lists those stories
+    with the number of elements on each, without changing anything. To add, change or delete a single story, use
+    InsertStory or DeleteStory instead.
+    """
     return conn_header.core.post_tapir_command(
         command="SetStories", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -1225,7 +1586,12 @@ register_tool_for_dispatch(
     set_stories,
     name="project_set_stories",
     title="SetStories",
-    description="Sets the story sructure of the currently loaded project.",
+    description=(
+        "Sets the story structure of the currently loaded project to the given list of stories. Existing stories "
+        "outside the list are deleted, and Archicad deletes every element whose home story they are with them; dryRun "
+        "lists those stories with the number of elements on each, without changing anything. To add, change or delete "
+        "a single story, use InsertStory or DeleteStory instead."
+    ),
     params_model=SetStoriesParameters,
 )
 

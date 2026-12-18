@@ -60,6 +60,179 @@ async def test_attribute_folder_tools_use_tapir_contracts(fake_archicad, name, c
     assert fake_archicad.calls == [(command, params)]
 
 
+@pytest.mark.parametrize(
+    ("name", "command", "params"),
+    [
+        (
+            "attributes_delete_attributes",
+            "DeleteAttributes",
+            {"attributesToDelete": [{"attributeType": "Layer", "attributeId": {"attributeId": {"guid": GUID}}}]},
+        ),
+        (
+            "attributes_delete_attribute_folders",
+            "DeleteAttributeFolders",
+            {"attributeFolders": [{"attributeType": "Layer", "path": ["Unused"]}]},
+        ),
+        (
+            "navigator_delete_navigator_items",
+            "DeleteNavigatorItems",
+            {"navigatorItemIds": [{"navigatorItemId": {"guid": GUID}}]},
+        ),
+    ],
+)
+async def test_deletion_tools_dispatch_dry_run_to_tapir(fake_archicad, name, command, params):
+    params = {**params, "dryRun": True}
+    response = {"executionResults": [{"success": True, "wouldDelete": True}], "dryRun": True}
+    fake_archicad.on_tapir_command(command, response)
+
+    result = await archicad_call_tool(name, {"port": fake_archicad.port, "params": params})
+
+    assert result == response
+    assert fake_archicad.calls == [(command, params)]
+
+
+async def test_2d_bounding_boxes_use_tapir_for_drawing_elements(fake_archicad):
+    response = {"boundingBoxes2D": [{"boundingBox2D": {"xMin": 0, "yMin": 0, "xMax": 1, "yMax": 1}}]}
+    fake_archicad.on_tapir_command("Get2DBoundingBoxes", response)
+    params = {"elements": [{"elementId": {"guid": GUID}}]}
+
+    result = await archicad_call_tool("elements_get2_d_bounding_boxes", {"port": fake_archicad.port, "params": params})
+
+    assert result == response
+    assert fake_archicad.calls == [("Get2DBoundingBoxes", params)]
+
+
+async def test_library_primitives_page_without_repeating_the_read(fake_archicad):
+    primitives = [
+        {"type": "Line", "begCoordinate": {"x": index, "y": 0}, "endCoordinate": {"x": index, "y": 1}}
+        for index in range(101)
+    ]
+    fake_archicad.on_tapir_command("GetLibraryPart2DPrimitives", {"primitives": primitives})
+    params = {"name": "Door"}
+    args = {"port": fake_archicad.port, "params": params}
+
+    first = await archicad_call_tool("library_get_library_part2_d_primitives", args)
+    last = await archicad_call_tool(
+        "library_get_library_part2_d_primitives", {**args, "page_token": first["next_page_token"]}
+    )
+
+    assert first["primitives"] == primitives[:100]
+    assert last["primitives"] == primitives[100:]
+    assert last["pagination"] == {"total": 101, "returned": 1, "truncated": False}
+    assert fake_archicad.calls == [("GetLibraryPart2DPrimitives", params)]
+
+
+@pytest.mark.parametrize(
+    ("name", "command", "params", "field", "item"),
+    [
+        (
+            "elements_get_polygon_vertex_ids_of_elements",
+            "GetPolygonVertexIdsOfElements",
+            {"elements": [{"elementId": {"guid": GUID}}]},
+            "polygonVertexIdsOfElements",
+            {"contours": [{"points": [{"coordinate": {"x": 1, "y": 2}, "inIndex": 1, "vertexId": 42}]}]},
+        ),
+        (
+            "navigator_get_view_settings",
+            "GetViewSettings",
+            {"navigatorItemIds": [{"navigatorItemId": {"guid": GUID}}]},
+            "viewSettings",
+            {"customLayers": [{"layerIndex": 1, "isHidden": False}]},
+        ),
+    ],
+)
+async def test_nested_geometry_and_view_settings_page_without_repeating_read(
+    fake_archicad, name, command, params, field, item
+):
+    items = [item for _ in range(101)]
+    fake_archicad.on_tapir_command(command, {field: items, "futureMetadata": {"value": 7}})
+    args = {"port": fake_archicad.port, "params": params}
+
+    first = await archicad_call_tool(name, args)
+    last = await archicad_call_tool(name, {**args, "page_token": first["next_page_token"]})
+
+    assert first[field] == items[:100]
+    assert last[field] == items[100:]
+    assert first["futureMetadata"] == last["futureMetadata"] == {"value": 7}
+    assert last["pagination"] == {"total": 101, "returned": 1, "truncated": False}
+    assert fake_archicad.calls == [(command, params)]
+
+
+async def test_component_property_values_use_tapir_and_page_the_outer_list(fake_archicad):
+    values = [{"propertyValues": [{"value": str(index)}]} for index in range(101)]
+    fake_archicad.on_tapir_command(
+        "GetPropertyValuesOfElementComponents", {"propertyValuesForElementComponents": values}
+    )
+    params = {
+        "elementComponents": [{"elementComponentId": {"elementId": {"guid": GUID}, "componentId": {"guid": GUID}}}]
+        * 101,
+        "properties": [{"propertyId": {"guid": GUID}}],
+    }
+    args = {"port": fake_archicad.port, "params": params}
+
+    first = await archicad_call_tool("properties_get_property_values_of_element_components", args)
+    last = await archicad_call_tool(
+        "properties_get_property_values_of_element_components", {**args, "page_token": first["next_page_token"]}
+    )
+
+    assert first["propertyValuesForElementComponents"] == values[:100]
+    assert last["propertyValuesForElementComponents"] == values[100:]
+    assert fake_archicad.calls == [("GetPropertyValuesOfElementComponents", params)]
+
+
+async def test_element_table_pages_snapshot_before_advancing_upstream_offset(fake_archicad):
+    rows = [[f"element-{index}", str(index)] for index in range(101)]
+    metadata = {"columns": ["guid", "id"], "totalRowCount": 202, "nextOffset": 101}
+    fake_archicad.on_tapir_command("GetElementTable", {"rows": rows, **metadata})
+    params = {"columns": [{"field": "ElementID"}], "offset": 0, "limit": 101}
+    arguments = {"port": fake_archicad.port, "params": params}
+
+    first = await archicad_call_tool("elements_get_element_table", arguments)
+    last = await archicad_call_tool("elements_get_element_table", {**arguments, "page_token": first["next_page_token"]})
+
+    assert first["rows"] == rows[:100]
+    assert last["rows"] == rows[100:]
+    for key, value in metadata.items():
+        assert first[key] == last[key] == value
+    assert "next_page_token" not in last
+    assert fake_archicad.calls == [("GetElementTable", params)]
+
+
+@pytest.mark.parametrize("include_classifications", [False, True])
+async def test_model_summary_pages_optional_classifications_and_keeps_totals(fake_archicad, include_classifications):
+    summary = {"elementCount": 1000, "byType": [{"type": "Wall", "count": 1000}]}
+    classifications = [{"classificationId": {"guid": GUID}, "count": index} for index in range(101)]
+    if include_classifications:
+        summary["byClassification"] = classifications
+    fake_archicad.on_tapir_command("GetModelSummary", summary)
+    params = {"includeClassifications": include_classifications}
+    arguments = {"port": fake_archicad.port, "params": params}
+
+    first = await archicad_call_tool("elements_get_model_summary", arguments)
+
+    if include_classifications:
+        last = await archicad_call_tool(
+            "elements_get_model_summary", {**arguments, "page_token": first["next_page_token"]}
+        )
+        assert first["byClassification"] == classifications[:100]
+        assert last["byClassification"] == classifications[100:]
+        assert first["elementCount"] == last["elementCount"] == 1000
+        assert first["byType"] == last["byType"] == summary["byType"]
+    else:
+        assert first == summary
+    assert fake_archicad.calls == [("GetModelSummary", params)]
+
+
+async def test_upstream_command_catalog_is_not_discoverable(fake_archicad):
+    from caracara_archicad_mcp.tools.custom.functions import archicad_get_command_schema, archicad_list_commands
+
+    page = archicad_list_commands(keywords=["app_get_commands"]).result
+    assert page.exact_matches[0].exact_status == "missing"
+    assert "app_get_commands" not in {match.name for match in page.matches}
+    with pytest.raises(ToolError, match="not found"):
+        archicad_get_command_schema("app_get_commands")
+
+
 async def test_element_details_pages_raw_results_without_reexecuting(fake_archicad):
     details = [{"details": {"height": index}} for index in range(101)]
     details[-1] = {"error": {"code": 1, "message": "Cannot read element"}}

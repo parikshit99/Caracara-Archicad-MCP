@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from caracara_archicad_mcp.settings import read_only, session_commands_allowed
+from caracara_archicad_mcp.settings import menu_actions_allowed, read_only, session_commands_allowed
 
 # Commands starting with these verbs only read the model.
 READ_ONLY_PREFIXES = ("Get", "Is", "Filter")
@@ -24,6 +24,11 @@ REVIEWED_COMMANDS = DISPLAY_ONLY_COMMANDS | WINDOW_IMAGE_COMMANDS
 # Commands that end the open project and discard whatever was not saved. Archicad cannot report unsaved
 # changes, so they stay refused until the user allows them.
 SESSION_COMMANDS = frozenset({"CloseProject", "NewProject"})
+
+# Archicad menu commands are named per connection (menu_<id>) and can do anything a menu can, so nothing about
+# them can be reviewed in advance: they are off unless the user allows them, and each asks the user first.
+MENU_ACTION_PREFIX = "menu_"
+MENU_ACTION_REASON = "runs an Archicad menu command that the server cannot check in advance and Undo may not take back"
 
 _RESERVATION = "changes what other Teamwork users can edit and cannot be undone"
 # Commands Archicad's Undo cannot take back, or that reach other people; each runs only with the user's go-ahead.
@@ -63,8 +68,15 @@ IRREVERSIBLE_COMMANDS = {
 }
 
 
+def is_menu_action(command: str) -> bool:
+    """True for an Archicad menu command, such as 'menu_1283'."""
+    return command.startswith(MENU_ACTION_PREFIX)
+
+
 def irreversible_reason(command: str) -> str | None:
     """Why the Archicad command cannot be taken back, or None when Undo can take it back."""
+    if is_menu_action(command):
+        return MENU_ACTION_REASON
     return IRREVERSIBLE_COMMANDS.get(command.removeprefix("API."))
 
 
@@ -88,6 +100,12 @@ def ensure_allowed(command: str, *, can_preview: bool = False) -> None:
 
     can_preview: the command is an archicad_mutate action, which a dry run can preview instead.
     """
+    if is_menu_action(command) and not menu_actions_allowed():
+        raise ToolError(
+            f"'{command}' is an Archicad menu command, and menu commands are switched off. Only the user can allow "
+            "them, with --allow-menu-actions or the matching setting. Use an API command instead, or ask the user "
+            "to choose the menu item themselves."
+        )
     if command.removeprefix("API.") in SESSION_COMMANDS and not session_commands_allowed():
         raise ToolError(
             f"'{command}' closes or replaces the open project and Archicad discards unsaved changes, so it is "

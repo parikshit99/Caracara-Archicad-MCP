@@ -9,11 +9,14 @@ from multiconn_archicad.models.tapir.commands import (
     CreateAnalyticalLoadGroupsParameters,
     CreateAnalyticalLoadsParameters,
     CreateAnalyticalSupportsParameters,
+    CreateElementsFromAnalyticalMembersParameters,
     DeleteAnalyticalLoadCasesParameters,
     DeleteAnalyticalLoadCombinationsParameters,
     DeleteAnalyticalLoadGroupsParameters,
     GetAnalyticalLinksParameters,
     GetAnalyticalLoadCasesParameters,
+    GetAnalyticalLoadCombinationsParameters,
+    GetAnalyticalLoadGroupsParameters,
     GetAnalyticalLoadsParameters,
     GetAnalyticalMemberDetailsParameters,
     GetAnalyticalMemberPartGeometriesParameters,
@@ -37,7 +40,10 @@ from caracara_archicad_mcp.tools.tool_registry import register_tool_for_dispatch
 def add_load_cases_to_load_combination(
     conn_header: ConnHeader, params: AddLoadCasesToLoadCombinationParameters
 ) -> dict:
-    """Adds load cases with their factors to the given structural analysis load combination in one undo step."""
+    """
+    Adds load cases with their factors to the given structural analysis load combination in one undo step. A load case
+    that is already in the combination, or given twice, gets an error item: the Archicad API cannot change its factor.
+    """
     return conn_header.core.post_tapir_command(
         command="AddLoadCasesToLoadCombination",
         parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -49,7 +55,9 @@ register_tool_for_dispatch(
     name="analytical_add_load_cases_to_load_combination",
     title="AddLoadCasesToLoadCombination",
     description=(
-        "Adds load cases with their factors to the given structural analysis load combination in one undo step."
+        "Adds load cases with their factors to the given structural analysis load combination in one undo step. A load "
+        "case that is already in the combination, or given twice, gets an error item: the Archicad API cannot change "
+        "its factor."
     ),
     params_model=AddLoadCasesToLoadCombinationParameters,
 )
@@ -129,7 +137,10 @@ def create_analytical_load_combinations(
 ) -> dict:
     """
     Creates structural analysis load combinations, optionally with their load factors, in one undo step and returns
-    their identifiers. The combination type is available from Archicad 27.
+    their identifiers. The combination type is available from Archicad 27. A combination is read back after it is
+    created; when Archicad did not keep its nationalStandard or type (Archicad 29 keeps a nationalStandard only for the
+    ANS category and a type only for categories other than ANS and ALS), it is deleted again and its item is an error
+    that names them.
     """
     return conn_header.core.post_tapir_command(
         command="CreateAnalyticalLoadCombinations",
@@ -143,7 +154,10 @@ register_tool_for_dispatch(
     title="CreateAnalyticalLoadCombinations",
     description=(
         "Creates structural analysis load combinations, optionally with their load factors, in one undo step and "
-        "returns their identifiers. The combination type is available from Archicad 27."
+        "returns their identifiers. The combination type is available from Archicad 27. A combination is read back "
+        "after it is created; when Archicad did not keep its nationalStandard or type (Archicad 29 keeps a "
+        "nationalStandard only for the ANS category and a type only for categories other than ANS and ALS), it is "
+        "deleted again and its item is an error that names them."
     ),
     params_model=CreateAnalyticalLoadCombinationsParameters,
 )
@@ -169,7 +183,9 @@ register_tool_for_dispatch(
 def create_analytical_loads(conn_header: ConnHeader, params: CreateAnalyticalLoadsParameters) -> dict:
     """
     Creates analytical point, edge and surface loads from their settings, loaded member part and custom data, as
-    GetAnalyticalLoads returns them, in one undo step. Available from Archicad 26.
+    GetAnalyticalLoads returns them, in one undo step. A load on an element that is not a member of the Structural
+    Analytical Model of the current view (run UpdateAnalyticalModel first) is not created and answers an error item.
+    Available from Archicad 26.
     """
     return conn_header.core.post_tapir_command(
         command="CreateAnalyticalLoads", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -182,7 +198,9 @@ register_tool_for_dispatch(
     title="CreateAnalyticalLoads",
     description=(
         "Creates analytical point, edge and surface loads from their settings, loaded member part and custom data, as "
-        "GetAnalyticalLoads returns them, in one undo step. Available from Archicad 26."
+        "GetAnalyticalLoads returns them, in one undo step. A load on an element that is not a member of the "
+        "Structural Analytical Model of the current view (run UpdateAnalyticalModel first) is not created and answers "
+        "an error item. Available from Archicad 26."
     ),
     params_model=CreateAnalyticalLoadsParameters,
 )
@@ -207,6 +225,34 @@ register_tool_for_dispatch(
         "them, in one undo step. Available from Archicad 26."
     ),
     params_model=CreateAnalyticalSupportsParameters,
+)
+
+
+def create_elements_from_analytical_members(
+    conn_header: ConnHeader, params: CreateElementsFromAnalyticalMembersParameters
+) -> dict:
+    """
+    Creates elements (beams, columns, walls, slabs, roofs) from the given curve, surface or segmented surface members,
+    in the form GetAnalyticalMemberDetails returns them, optionally with the settings of a favorite, in one undo step.
+    Returns the new elements and, from Archicad 26, the mapping of their edges and vertices to member parts.
+    """
+    return conn_header.core.post_tapir_command(
+        command="CreateElementsFromAnalyticalMembers",
+        parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
+
+
+register_tool_for_dispatch(
+    create_elements_from_analytical_members,
+    name="analytical_create_elements_from_analytical_members",
+    title="CreateElementsFromAnalyticalMembers",
+    description=(
+        "Creates elements (beams, columns, walls, slabs, roofs) from the given curve, surface or segmented surface "
+        "members, in the form GetAnalyticalMemberDetails returns them, optionally with the settings of a favorite, in "
+        "one undo step. Returns the new elements and, from Archicad 26, the mapping of their edges and vertices to "
+        "member parts."
+    ),
+    params_model=CreateElementsFromAnalyticalMembersParameters,
 )
 
 
@@ -266,9 +312,6 @@ def get_analytical_links(conn_header: ConnHeader, params: GetAnalyticalLinksPara
     """
     Retrieves the settings, the connected member parts and the geometry of the given analytical links. Available from
     Archicad 26.
-
-    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
-    and page_token set to that token to get the next page of results.
     """
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalLinks", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -284,7 +327,6 @@ register_tool_for_dispatch(
         "from Archicad 26."
     ),
     params_model=GetAnalyticalLinksParameters,
-    pagination_field="links",
 )
 
 
@@ -310,9 +352,18 @@ register_tool_for_dispatch(
 )
 
 
-def get_analytical_load_combinations(conn_header: ConnHeader) -> dict:
-    """Retrieves the structural analysis load combinations of the project with all their fields and load factors."""
-    return conn_header.core.post_tapir_command(command="GetAnalyticalLoadCombinations", parameters={})
+def get_analytical_load_combinations(conn_header: ConnHeader, params: GetAnalyticalLoadCombinationsParameters) -> dict:
+    """
+    Retrieves the structural analysis load combinations of the project, or the ones given by their ids, with all their
+    fields and load factors.
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
+    """
+    return conn_header.core.post_tapir_command(
+        command="GetAnalyticalLoadCombinations",
+        parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
+    )
 
 
 register_tool_for_dispatch(
@@ -320,23 +371,36 @@ register_tool_for_dispatch(
     name="analytical_get_analytical_load_combinations",
     title="GetAnalyticalLoadCombinations",
     description=(
-        "Retrieves the structural analysis load combinations of the project with all their fields and load factors."
+        "Retrieves the structural analysis load combinations of the project, or the ones given by their ids, with all "
+        "their fields and load factors."
     ),
-    params_model=None,
+    params_model=GetAnalyticalLoadCombinationsParameters,
+    pagination_field="loadCombinations",
 )
 
 
-def get_analytical_load_groups(conn_header: ConnHeader) -> dict:
-    """Retrieves the structural analysis load groups of the project with all their fields."""
-    return conn_header.core.post_tapir_command(command="GetAnalyticalLoadGroups", parameters={})
+def get_analytical_load_groups(conn_header: ConnHeader, params: GetAnalyticalLoadGroupsParameters) -> dict:
+    """
+    Retrieves the structural analysis load groups of the project, or the ones given by their ids, with all their fields.
+
+    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
+    and page_token set to that token to get the next page of results.
+    """
+    return conn_header.core.post_tapir_command(
+        command="GetAnalyticalLoadGroups", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
 
 
 register_tool_for_dispatch(
     get_analytical_load_groups,
     name="analytical_get_analytical_load_groups",
     title="GetAnalyticalLoadGroups",
-    description="Retrieves the structural analysis load groups of the project with all their fields.",
-    params_model=None,
+    description=(
+        "Retrieves the structural analysis load groups of the project, or the ones given by their ids, with all their "
+        "fields."
+    ),
+    params_model=GetAnalyticalLoadGroupsParameters,
+    pagination_field="loadGroups",
 )
 
 
@@ -402,9 +466,6 @@ def get_analytical_member_part_geometries(
     """
     Retrieves the node of the given analytical member vertices and the curve of the given member edges. Available from
     Archicad 26.
-
-    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
-    and page_token set to that token to get the next page of results.
     """
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalMemberPartGeometries",
@@ -421,14 +482,17 @@ register_tool_for_dispatch(
         "from Archicad 26."
     ),
     params_model=GetAnalyticalMemberPartGeometriesParameters,
-    pagination_field="geometries",
 )
 
 
 def get_analytical_member_types_of_elements(
     conn_header: ConnHeader, params: GetAnalyticalMemberTypesOfElementsParameters
 ) -> dict:
-    """Retrieves the analytical member type (Beam, Column, Roof, Slab, Wall or Unknown) of the given elements."""
+    """
+    Retrieves the analytical member type (Beam, Column, Roof, Slab, Wall or Unknown) of the given elements from the
+    Complementary Project, the structural analysis project exchanged with Archicad. Without a Complementary Project
+    every element reads Unknown. An element that does not exist gets an error item.
+    """
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalMemberTypesOfElements",
         parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True),
@@ -440,7 +504,9 @@ register_tool_for_dispatch(
     name="analytical_get_analytical_member_types_of_elements",
     title="GetAnalyticalMemberTypesOfElements",
     description=(
-        "Retrieves the analytical member type (Beam, Column, Roof, Slab, Wall or Unknown) of the given elements."
+        "Retrieves the analytical member type (Beam, Column, Roof, Slab, Wall or Unknown) of the given elements from "
+        "the Complementary Project, the structural analysis project exchanged with Archicad. Without a Complementary "
+        "Project every element reads Unknown. An element that does not exist gets an error item."
     ),
     params_model=GetAnalyticalMemberTypesOfElementsParameters,
 )
@@ -450,9 +516,6 @@ def get_analytical_members(conn_header: ConnHeader, params: GetAnalyticalMembers
     """
     Lists the elements of the curve and surface members of the given Structural Analytical Model, or of the model of the
     current view when no model is given (the model is required before Archicad 27).
-
-    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
-    and page_token set to that token to get the next page of results.
     """
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalMembers", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -468,7 +531,6 @@ register_tool_for_dispatch(
         "of the current view when no model is given (the model is required before Archicad 27)."
     ),
     params_model=GetAnalyticalMembersParameters,
-    pagination_field="curveMembers",
 )
 
 
@@ -529,12 +591,7 @@ register_tool_for_dispatch(
 
 
 def get_analytical_releases(conn_header: ConnHeader, params: GetAnalyticalReleasesParameters) -> dict:
-    """
-    Retrieves the releases of the given analytical members. Available from Archicad 26.
-
-    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
-    and page_token set to that token to get the next page of results.
-    """
+    """Retrieves the releases of the given analytical members. Available from Archicad 26."""
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalReleases", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
     )
@@ -546,7 +603,6 @@ register_tool_for_dispatch(
     title="GetAnalyticalReleases",
     description="Retrieves the releases of the given analytical members. Available from Archicad 26.",
     params_model=GetAnalyticalReleasesParameters,
-    pagination_field="releases",
 )
 
 
@@ -554,9 +610,6 @@ def get_analytical_supports(conn_header: ConnHeader, params: GetAnalyticalSuppor
     """
     Retrieves the settings, the supported member part and the geometry of the given analytical supports. Available from
     Archicad 26.
-
-    This response is paginated. If 'next_page_token' is returned, call archicad_call_tool again with the same arguments
-    and page_token set to that token to get the next page of results.
     """
     return conn_header.core.post_tapir_command(
         command="GetAnalyticalSupports", parameters=params.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -572,7 +625,6 @@ register_tool_for_dispatch(
         "Available from Archicad 26."
     ),
     params_model=GetAnalyticalSupportsParameters,
-    pagination_field="supports",
 )
 
 
@@ -686,7 +738,8 @@ def set_analytical_visibility_settings(
     conn_header: ConnHeader, params: SetAnalyticalVisibilitySettingsParameters
 ) -> dict:
     """
-    Changes the given fields of the Structural Analytical Model visibility settings; the others keep their value.
+    Changes the given fields of the Structural Analytical Model visibility settings; the others keep their value. The
+    settings are read back, and a given field Archicad did not keep is reported as an error with the value it kept.
     Available from Archicad 26.
     """
     return conn_header.core.post_tapir_command(
@@ -701,7 +754,8 @@ register_tool_for_dispatch(
     title="SetAnalyticalVisibilitySettings",
     description=(
         "Changes the given fields of the Structural Analytical Model visibility settings; the others keep their value. "
-        "Available from Archicad 26."
+        "The settings are read back, and a given field Archicad did not keep is reported as an error with the value it "
+        "kept. Available from Archicad 26."
     ),
     params_model=SetAnalyticalVisibilitySettingsParameters,
 )

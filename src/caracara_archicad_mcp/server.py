@@ -18,6 +18,7 @@ from caracara_archicad_mcp.settings import (
     env,
     env_flag,
     set_images_allowed,
+    set_menu_actions_allowed,
     set_read_only,
     set_session_commands_allowed,
 )
@@ -130,6 +131,12 @@ def parse_args() -> argparse.Namespace:
         default=env_flag("ALLOW_SESSION_COMMANDS"),
         help="Allow CloseProject and NewProject, which discard unsaved changes (off by default).",
     )
+    parser.add_argument(
+        "--allow-menu-actions",
+        action="store_true",
+        default=env_flag("ALLOW_MENU_ACTIONS"),
+        help="Allow Archicad menu commands; each one asks the user first (off by default).",
+    )
     return parser.parse_args()
 
 
@@ -183,6 +190,7 @@ def main():
     set_output_root(args.output_root)
     set_read_only(args.read_only)
     set_session_commands_allowed(args.allow_session_commands)
+    set_menu_actions_allowed(args.allow_menu_actions)
     if args.read_only:
         logging.info("Read-only mode: commands that could change the project are refused.")
     configure_images(args.allow_images)

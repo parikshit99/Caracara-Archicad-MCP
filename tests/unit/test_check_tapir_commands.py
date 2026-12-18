@@ -58,8 +58,11 @@ def test_finds_keyword_and_positional_tapir_calls(tmp_path):
 
 def test_finds_every_tapir_command_the_server_wraps():
     # Everything multiconn models is either generated into a tool or excluded on purpose.
-    expected = set(get_args(TapirCommandType)) - set(check.TAPIR_CONFIG.commands_to_exclude)
-    assert check.wrapped_commands(check.SOURCE_DIR) == expected
+    excluded = set(check.TAPIR_CONFIG.commands_to_exclude)
+    wrapped = check.wrapped_commands(check.SOURCE_DIR)
+    assert wrapped - excluded == set(get_args(TapirCommandType)) - excluded
+    # Left out of generation, and called by hand only by the menu module, behind archicad_call_tool.
+    assert wrapped & excluded == {"GetAppCommands", "ExecuteAppCommand"}
 
 
 def test_compare_sorts_differences_into_their_sections():
